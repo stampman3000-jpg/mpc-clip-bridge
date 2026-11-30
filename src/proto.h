@@ -50,6 +50,7 @@ typedef struct {
     uint32_t state;
     uint32_t note_count;
     int64_t  extent;
+    int64_t  track_loop_ticks; /* row 0: independent track loop, or 0 for sequence length */
     uint8_t  selected;
 } CbClipInfo;
 

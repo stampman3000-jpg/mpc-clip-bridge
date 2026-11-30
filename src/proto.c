@@ -221,8 +221,10 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
             for (uint32_t i = 0; i < resp->clip_count; i++) {
                 const CbClipInfo *c = &resp->clips[i];
                 pos = appendf(buf, cap, pos,
-                    "CLIP col=%u row=%u state=%u notes=%u len=%" PRId64 " sel=%u\n",
+                    "CLIP col=%u row=%u state=%u notes=%u len=%" PRId64 " sel=%u",
                     c->col, c->row, c->state, c->note_count, c->extent, (unsigned)c->selected);
+                if (c->row == 0) pos = appendf(buf, cap, pos, " loop_len=%" PRId64, c->track_loop_ticks);
+                pos = appendf(buf, cap, pos, "\n");
             }
             return appendf(buf, cap, pos, "END count=%u\n", resp->clip_count);
         case CB_CMD_READ:

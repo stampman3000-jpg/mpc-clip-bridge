@@ -87,6 +87,20 @@ static void test_format_responses(void) {
     assert(strstr(buf, "TRACK col=0 type=plugin name=\"Plugin 001\" plugin=\"TrackBoy\"\n") != NULL);
     assert(strstr(buf, "END count=1\n") != NULL);
 
+    req.kind = CB_CMD_LIST;
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    resp.clip_count = 3;
+    resp.clips[0] = (CbClipInfo){ .col = 0, .row = 0, .extent = 61440 };
+    resp.clips[1] = (CbClipInfo){ .col = 1, .row = 0, .extent = 61440, .track_loop_ticks = 61440 };
+    resp.clips[2] = (CbClipInfo){ .col = 1, .row = 1, .extent = 3840 };
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strcmp(buf, "CLIP col=0 row=0 state=0 notes=0 len=61440 sel=0 loop_len=0\n"
+                       "CLIP col=1 row=0 state=0 notes=0 len=61440 sel=0 loop_len=61440\n"
+                       "CLIP col=1 row=1 state=0 notes=0 len=3840 sel=0\n"
+                       "END count=3\n") == 0);
+
     req.kind = CB_CMD_READ;
     memset(&resp, 0, sizeof(resp));
     resp.ok = 1;

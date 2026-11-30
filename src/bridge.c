@@ -381,18 +381,24 @@ static const char *track_type_name(uintptr_t trk, uintptr_t *out_prog) {
     return "other";
 }
 
-static int64_t row0_clip_extent(uintptr_t project, uintptr_t trk) {
-    int64_t ext = 0;
-    uintptr_t seq = rd_ptr(project + g_prof->off_project_cur_sequence);
-    if (has_vptr(seq, g_prof->rva_sequence_vptr)) {
-        memcpy(&ext, (const void *)(seq + g_prof->off_sequence_length), 8);
-    }
+static int64_t row0_track_loop_length(uintptr_t trk) {
     if (has_vptr(trk, g_prof->rva_track_vptr) &&
         rd32(trk + g_prof->off_track_loop_mode) == 1u &&
         *(const uint8_t *)(trk + g_prof->off_track_loop_en) != 0) {
         int64_t tlen = 0;
         memcpy(&tlen, (const void *)(trk + g_prof->off_track_loop_len), 8);
-        if (tlen > 0) ext = tlen;
+        if (tlen > 0) return tlen;
+    }
+    return 0;
+}
+
+static int64_t row0_clip_extent(uintptr_t project, int64_t loop_length) {
+    int64_t ext = loop_length;
+    if (ext == 0) {
+        uintptr_t seq = rd_ptr(project + g_prof->off_project_cur_sequence);
+        if (has_vptr(seq, g_prof->rva_sequence_vptr)) {
+            memcpy(&ext, (const void *)(seq + g_prof->off_sequence_length), 8);
+        }
     }
     if (ext < 0 || ext > (int64_t)(960LL * 4LL * 256LL)) ext = 0;
     return ext;
@@ -429,6 +435,8 @@ static void update_epoch_and_rev(uintptr_t lanes, uintptr_t project,
         if (!has_vptr(trk, g_prof->rva_track_vptr)) continue;
         h = fnv_u64(h, (uint64_t)rd_ptr(trk + g_prof->off_track_program));
         h = fnv_u64(h, (uint64_t)rd_ptr(trk + g_prof->off_track_name));
+        int64_t loop_length = row0_track_loop_length(trk);
+        h = fnv_u64(h, (uint64_t)loop_length);
         for (uint32_t r = 0; r < max_r; r++) {
             NativeShared clip = clip_lookup(lanes, c, r);
             if (has_vptr(clip.object, g_prof->rva_clip_vptr)) {
@@ -440,7 +448,7 @@ static void update_epoch_and_rev(uintptr_t lanes, uintptr_t project,
                     h = fnv_u64(h, (uint64_t)rd_ptr(owner + g_prof->off_event_owner_right));
                     h = fnv_u64(h, (uint64_t)rd_ptr(owner + g_prof->off_event_owner_count));
                 }
-                int64_t ext = (r > 0) ? clip_extent(clip.object) : row0_clip_extent(project, trk);
+                int64_t ext = (r > 0) ? clip_extent(clip.object) : row0_clip_extent(project, loop_length);
                 h = fnv_u64(h, (uint64_t)ext);
             }
             shared_release(&clip);
@@ -532,7 +540,8 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
                     ci->row = r;
                     ci->state = clip_state(lanes, c, r);
                     ci->note_count = count_note_events(owner);
-                    ci->extent = (r > 0) ? clip_extent(clip.object) : row0_clip_extent(project, trk);
+                    ci->track_loop_ticks = r == 0 ? row0_track_loop_length(trk) : 0;
+                    ci->extent = (r > 0) ? clip_extent(clip.object) : row0_clip_extent(project, ci->track_loop_ticks);
                     ci->selected = ((int32_t)c == sel_col && (int32_t)r == sel_row) ? 1u : 0u;
                 }
                 shared_release(&clip);
@@ -569,7 +578,7 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
                       void (*)(uintptr_t, uintptr_t, int64_t, const void *, unsigned))(
                 factory, trk, req->tick_end, zero_disp_mode, 0u);
             g_rev++;
-            resp->length_ticks = row0_clip_extent(project, trk);
+            resp->length_ticks = row0_clip_extent(project, row0_track_loop_length(trk));
             resp->ok = 1;
             return;
         }
