@@ -86,6 +86,7 @@ LIST
 Success:
 
 ```
+CLIP col=<c> row=0 state=<s> notes=<n> len=<ticks> sel=<0|1> loop_len=<ticks>
 CLIP col=<c> row=<r> state=<s> notes=<n> len=<ticks> sel=<0|1>
 ...
 END count=<k>
@@ -93,7 +94,8 @@ END count=<k>
 
 - Only slots that currently hold a clip with a valid event owner are listed (empty Clip Matrix slots are omitted). At most **512** clips.
 - `notes` is the count of note events (event type byte `3`) in that clip, examined up to 8192 tree nodes.
-- `len` for `row>0` is the clip extent; for `row=0` it is the Main/Sequence length, or the track's independent loop length when that loop is enabled.
+- `len` is the effective playback length in ticks. On `row=0` it is the sequence length or, when enabled, the track's independent loop length. On `row>0` it is the clip extent.
+- `loop_len` appears on `row=0` and gives the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
 - `sel` is `1` when this slot is the selected column and row from `HELLO`.
 - `state` is the raw `uint32` returned by MPC's clip-state function. This repo does not document the meaning of individual values.
 
