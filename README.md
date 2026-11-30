@@ -68,9 +68,22 @@ cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_profiles test/test_profiles
 ./build_aarch64.sh
 ```
 
+### Package local builds
+
+After both cross-builds, use the packager from an Open MPC checkout to create the two catalogue zips in `dist/`. Each zip includes `LICENSE` and an `mpc-plugin.json` with the architecture read from the built library. [Open MPC addin packaging](https://github.com/open-mpc/mpc-vst-plugins/blob/main/docs/ADDINS.md)
+
+```sh
+version=1.0.1
+OPEN_MPC=/path/to/mpc-vst-plugins ./packaging/package_release.sh "$version"
+python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
+    "dist/MPC-Clip-Bridge-$version-mpc-aarch64.zip"
+```
+
+Use a new version for a new release.
+
 ## Install
 
-Release zips follow the [open-mpc](https://github.com/open-mpc/mpc-vst-plugins) catalogue addin layout (`MPC-Clip-Bridge-<ver>-mpc-armv7.zip` for Gen 1, `MPC-Clip-Bridge-<ver>-mpc-aarch64.zip` for Gen 2) and use the canonical `open-mpc` addin installer (`install.sh`, `uninstall.sh`, `addin-lib.sh`; see [docs/INSTALL-DIFF.md](docs/INSTALL-DIFF.md)). When packaging a new version, copy `LICENSE` into the `release_addin.py --dir` folder with `addin.manifest`, the `.so` and `mpc-clip-ctl` so the zip folder carries the MIT licence text. Do not replace a published release zip.
+Release zips use the Open MPC catalogue addin layout and installer. Choose `MPC-Clip-Bridge-<ver>-mpc-armv7.zip` for Gen 1 or `MPC-Clip-Bridge-<ver>-mpc-aarch64.zip` for Gen 2. For a source build, use the local packaging command above and unzip the archive for your device. The installer reads `arch` from the generated `mpc-plugin.json` and assumes Gen 1 if the file is absent. [Installer details](docs/INSTALL-DIFF.md)
 
 Requires Developer Mode SSH on the MPC:
 
@@ -78,7 +91,6 @@ Requires Developer Mode SSH on the MPC:
    ```sh
    scp -r MPC-Clip-Bridge-1.0.0 root@<mpc-ip>:/tmp/
    ```
-   *(If installing directly from a local build instead of a release zip, copy `build/mpc_clip_bridge.so` + `build/mpc-clip-ctl` (or `build/aarch64/...` on Gen 2) and `LICENSE` alongside `packaging/addin.manifest`, `packaging/install.sh`, `packaging/uninstall.sh`, and `packaging/addin-lib.sh`. `LICENSE` is in `ADDIN_FILES` so it is installed next to the binary and is included in the next release zip; the published 1.0.0 zips are left unchanged.)*
 2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
    ```sh
    ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.0.0/install.sh"
