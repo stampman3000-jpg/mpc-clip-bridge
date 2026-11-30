@@ -1,0 +1,81 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and check packages
+    runs-on: ubuntu-latest
+    env:
+      OPEN_MPC_REV: ae79864450f820d5af8d365cce976b0a6c7fdfb6
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run host tests
+        shell: bash
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_proto test/test_proto.c src/proto.c
+          /tmp/test_proto
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_profiles test/test_profiles.c src/profiles.c
+          /tmp/test_profiles
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mpc-ci-deps/open-mpc/.git
+          key: open-mpc-git-${{ env.OPEN_MPC_REV }}
+
+      - name: Check out Open MPC packaging tools
+        shell: bash
+        run: |
+          open_mpc="$RUNNER_TEMP/mpc-ci-deps/open-mpc"
+          mkdir -p "$open_mpc"
+          git -C "$open_mpc" init --quiet
+          if ! git -C "$open_mpc" cat-file -e "$OPEN_MPC_REV^{commit}" 2>/dev/null; then
+            git -C "$open_mpc" fetch --depth=1 --no-tags https://github.com/open-mpc/mpc-vst-plugins.git "$OPEN_MPC_REV"
+          fi
+          git -C "$open_mpc" checkout --quiet --force --detach "$OPEN_MPC_REV"
+          echo "OPEN_MPC=$open_mpc" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm,arm64
+
+      - name: Build ARMv7 and AArch64
+        shell: bash
+        run: |
+          ./build_armhf.sh
+          ./build_aarch64.sh
+
+      - name: Package catalogue zips
+        shell: bash
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("tested.json"))[0]["version"])')
+          for output in build build/aarch64; do
+            stage=$(mktemp -d)
+            cp packaging/addin.manifest LICENSE "$output/mpc_clip_bridge.so" "$output/mpc-clip-ctl" "$stage/"
+            python3 "$OPEN_MPC/tools/release_addin.py" --dir "$stage" --version "$version" \
+              --repo stampman3000-jpg/mpc-clip-bridge --license MIT -o dist
+          done
+
+      - name: Check release packages
+        run: python3 packaging/ci_release_check.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-mpc-clip-bridge-${{ github.sha }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7

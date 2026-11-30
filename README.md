@@ -1,5 +1,7 @@
 # mpc-clip-bridge
 
+[![CI](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml)
+
 `mpc-clip-bridge` is an opt-in `LD_PRELOAD` addin that gives MPC plugins a socket API (`/run/mpc-ext.sock`) to the MPC app's clips.
 
 It exposes native multi-track clip read, surgical write, track metadata, and loop-length control without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
