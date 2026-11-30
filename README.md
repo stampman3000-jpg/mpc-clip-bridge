@@ -111,6 +111,8 @@ ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl rest
 - Reads notes via `MpcClipLanes::Lookup` plus `lower_bound` and libstdc++ `_Rb_tree_increment`.
 - Writes, replaces, deletes, and resizes through MPC's own native `CommandFactory` (`ModifySequenceEventListCommand`, `SetClipLengthCommand`, `SetAndEnableIndependentTrackLengthCommand`), so Undo/Redo, Grid View redraw, and `.xpj` saving are preserved on any track or clip — selected or not, Drum, Plugin, Keygroup, MIDI, or CV.
 
+MPC Undo can group consecutive bridge writes into a single step. In the Live III report, one Undo reverted three consecutive note writes.
+
 ## Credits
 
 - ARM32 trampoline gate and native MPC `ModifySequenceEventListCommand` / `MpcClipLanes` ABI adapted from [zsoltf/mpc-3-ce](https://github.com/zsoltf/mpc-3-ce) (MIT).
