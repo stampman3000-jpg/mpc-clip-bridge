@@ -97,7 +97,7 @@ END count=<k>
 - `len` is the effective playback length in ticks. On `row=0` it is the sequence length or, when enabled, the track's independent loop length. On `row>0` it is the clip extent.
 - `loop_len` appears on `row=0` and gives the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
 - `sel` is `1` when this slot is the selected column and row from `HELLO`.
-- `state` is the raw `uint32` returned by MPC's clip-state function. This repo does not document the meaning of individual values.
+- `state` is the raw `uint32` returned by MPC's clip-state function. A community test on MPC Live III observed `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
 
 ### `READ <col> <row>`
 

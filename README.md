@@ -40,6 +40,8 @@ The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HEL
 
 `LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
 
+The MPC Live III report observed `LIST` state `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
+
 **Important for VST2 plugins:** never perform synchronous socket I/O on the MPC's UI or audio callbacks (that would deadlock the UI thread). Run socket I/O on a background thread.
 
 The server accepts up to 8 concurrent clients, so TrackBoy and `mpc-clip-ctl` can run at the same time.
