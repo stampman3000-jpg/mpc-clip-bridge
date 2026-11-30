@@ -30,9 +30,15 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 | Profile | Arch | Devices | GNU Build ID | Status |
 |---|---|---|---|---|
 | `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
-| `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Untested on hardware — Gen 2 testers wanted** |
+| `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Community-tested (partial)** on MPC Live III |
 
 The **original Force** is not a supported target. Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
+
+The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
+
+- `HELLO`, `TRACKS` (including plugin names), `LIST`, and `READ` worked across two plugin tracks, including a track that was out of focus.
+- `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
+- Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
 ## Protocol
 
