@@ -40,6 +40,13 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
+## 1.0.1
+
+- `LIST` now reports `loop_len` on Main (`row=0`): the track's independent loop length in ticks, or `0` when the track follows the sequence.
+- Release zips for both architectures include `LICENSE` and the catalogue installer metadata. Install from the `MPC-Clip-Bridge-1.0.1` folder.
+- Gen 1 is verified on an MPC One running this 1.0.1 armv7 build. The Gen 2 aarch64 zip is packaged and not tested on hardware. The original Force is still not supported.
+- This is a new release beside 1.0.0.
+
 ## Protocol
 
 The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`). The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
@@ -80,13 +87,6 @@ python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
 ```
 
 Use a new version for a new release.
-
-## 1.0.1
-
-- `LIST` now reports `loop_len` on Main (`row=0`): the track's independent loop length in ticks, or `0` when the track follows the sequence.
-- Release zips for both architectures include `LICENSE` and the catalogue installer metadata. Install from the `MPC-Clip-Bridge-1.0.1` folder.
-- Gen 1 is verified on an MPC One running this 1.0.1 armv7 build. The Gen 2 aarch64 zip is packaged and not tested on hardware. The original Force is still not supported.
-- This is a new release beside 1.0.0. Do not replace the published 1.0.0 zips.
 
 ## Install
 
