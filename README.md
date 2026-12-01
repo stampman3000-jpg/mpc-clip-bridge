@@ -34,7 +34,7 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 
 The **original Force** is not a supported target. Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
 
-The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
+The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. That report does not cover the 1.0.1 aarch64 zip, which is packaged and not yet tested on hardware. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
 
 - `HELLO`, `TRACKS` (including plugin names), `LIST`, and `READ` worked across two plugin tracks, including a track that was out of focus.
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
@@ -80,6 +80,13 @@ python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
 ```
 
 Use a new version for a new release.
+
+## 1.0.1
+
+- `LIST` now reports `loop_len` on Main (`row=0`): the track's independent loop length in ticks, or `0` when the track follows the sequence.
+- Release zips for both architectures include `LICENSE` and the catalogue installer metadata. Install from the `MPC-Clip-Bridge-1.0.1` folder.
+- Gen 1 is verified on an MPC One running this 1.0.1 armv7 build. The Gen 2 aarch64 zip is packaged and not tested on hardware. The original Force is still not supported.
+- This is a new release beside 1.0.0. Do not replace the published 1.0.0 zips.
 
 ## Install
 
