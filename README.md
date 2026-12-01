@@ -89,11 +89,11 @@ Requires Developer Mode SSH on the MPC:
 
 1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
    ```sh
-   scp -r MPC-Clip-Bridge-1.0.0 root@<mpc-ip>:/tmp/
+   scp -r MPC-Clip-Bridge-1.0.1 root@<mpc-ip>:/tmp/
    ```
 2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
    ```sh
-   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.0.0/install.sh"
+   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.0.1/install.sh"
    ```
 3. Verify live:
    ```sh
