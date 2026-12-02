@@ -40,6 +40,14 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
+## 1.2.0 (unreleased)
+
+- Added read-only track & scene metadata (`meta` cap): `TRACKS` now includes trailing `color=<rrggbb>`, and `SCENES` returns `SCENE row=<r> name="..." color=<rrggbb>` for each scene row.
+- Added native clip launch and stop (`launch` cap): `LAUNCH <row> [col]`, `STOP <col>`, and `STOP_ALL` (all accepting optional `if_epoch=<u32>`), routed through `MpcClipLanes`'s own UI-thread wrappers (`Sequencer::launchRow`, `Sequencer::launchClip`, `ClipPlayers::stopTrack`, `ClipPlayers::stopAll`) so MPC's native launch quantisation and Sequencer-queue posting stay intact. Zero new hooks.
+- `HELLO` now advertises `,pos,meta,launch` in `caps=` on `gen1-3.10.1.12` and `gen2-3.10.1.12`.
+- `mpc-clip-ctl` now supports `scenes`, `launch <row> [col]`, `stop <col>`, and `stop-all`.
+- Gen 1 (`armv7`) and Gen 2 (`aarch64`) builds are compiled; hardware verification is pending (see [docs/TEST-1.2.md](docs/TEST-1.2.md)).
+
 ## 1.1.0
 
 - Added read-only `POS` and `POS <col>` commands returning live clip playhead ticks (960 PPQ), effective loop length, independent Main `loop_len`, global `playing`/`rec`, live `bpm`, time signature (`ts_num`/`ts_den`), `seq_tick`/`seq_len`, monotonic timestamp (`ts_us`), and `epoch`.
@@ -57,9 +65,11 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 
 ## Protocol
 
-The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`). The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch` on the shipped `3.10.1.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-`LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
+- `TRACKS` reports each track's `col`, `type`, `name`, `plugin`, and (with `meta`) `color=<rrggbb>`. `SCENES` reports each scene row's `row`, `name`, and `color=<rrggbb>`.
+- `LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
+- `LAUNCH <row> [col]`, `STOP <col>`, and `STOP_ALL` (with `launch`) trigger native quantised scene/clip launches and stops via `MpcClipLanes`, rejecting out-of-range or empty slots cleanly.
 
 The MPC Live III report observed `LIST` state `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
 

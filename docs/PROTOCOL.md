@@ -49,11 +49,11 @@ HELLO
 Success:
 
 ```
-OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos] epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
+OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos][,meta][,launch] epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
 ```
 
 - `fw` is the profile's firmware string (for the shipped profiles, `3.10.1.12`), or `unknown` if no profile is bound.
-- `caps` is `native_clips_rw,tracks,epoch,set_len,pos` on profiles with verified playhead/transport coordinates (or without `,pos` on profiles where `POS` is unavailable).
+- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch` on profiles with verified playhead, metadata, and launch coordinates (each optional cap is omitted on profiles that do not define its offsets/RVAs).
 - `ready` is `1` only when the live clip-lanes context could be resolved on the UI thread. If the addin is loaded but no project root is available yet, `HELLO` still succeeds with `ready=0`, `sel_col=-1`, `sel_row=-1`, and `epoch`/`rev`/`cols`/`rows` at `0`.
 - `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project.
 - `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can poll `HELLO` and skip `TRACKS` / `LIST` / `READ` while `(epoch, rev)` is unchanged.
@@ -68,14 +68,34 @@ TRACKS
 Success: zero or more `TRACK` lines, then `END`:
 
 ```
-TRACK col=<c> type=<drum|plugin|keygroup|midi|cv|audio|other> name="<track>" plugin="<vst>"
+TRACK col=<c> type=<drum|plugin|keygroup|midi|cv|audio|other> name="<track>" plugin="<vst>" [color=<rrggbb>]
 ...
 END count=<k>
 ```
 
 - Types come from the track program's vtable: `drum`, `plugin`, `keygroup`, `midi`, `cv`, `audio`, or `other`.
 - `plugin="..."` is filled only for `type=plugin`. Otherwise it is empty.
+- `color=<rrggbb>` is present when the active profile advertises `meta` (`000000` if unset; lower 24 RGB bits of MPC's JUCE colour).
 - Names are copied from JUCE strings; bytes below 0x20, `DEL`, and `"` are replaced with a space. Name and plugin fields are capped at 63 characters. At most **128** tracks are returned.
+
+### `SCENES`
+
+```
+SCENES
+```
+
+Success: zero or more `SCENE` lines, then `END`:
+
+```
+SCENE row=<r> name="<scene>" color=<rrggbb>
+...
+END count=<k>
+```
+
+- Returns up to `min(rows, scene_count, 128)` scenes starting at `row=0`.
+- `name="..."` is sanitised identically to `TRACKS` (capped at 63 characters).
+- `color=<rrggbb>` is the scene's 24-bit RGB colour in lowercase hex (`000000` if the scene has no colour set).
+- Returns `ERR meta_unavailable` if the active profile does not advertise `meta`.
 
 ### `LIST`
 
@@ -222,6 +242,53 @@ SET_LEN <col> <row> <len_ticks> [if_epoch=<u32>]
 - `row>=1` sets the Clip Matrix clip length (`SetClipLengthCommand`). If the slot is empty, an empty clip is created first.
 - Success: `OK len=<ticks>`.
 
+### `LAUNCH <row> [col] [if_epoch=<u32>]`
+
+Triggers a native MPC clip or scene launch through `MpcClipLanes`'s UI-thread wrapper (preserving native launch quantisation and Sequencer-queue posting). Non-undoable transport action.
+
+Row / scene launch:
+
+```
+LAUNCH <row> [if_epoch=<u32>]
+```
+
+Success: `OK row=<r>`.
+
+Single-clip launch:
+
+```
+LAUNCH <row> <col> [if_epoch=<u32>]
+```
+
+Success: `OK row=<r> col=<c>`.
+
+- Validates `row < rows` (and `col < cols` when `col` is given); out-of-range indexes return `ERR clip_out_of_range`.
+- For single-clip launch, validates the track (`ERR invalid_track`) and that the slot holds a clip (`ERR no_clip_at_slot`).
+- For row launch, validates that at least one column in `row` holds a clip (`ERR no_clip_at_slot`).
+- Returns `ERR launch_unavailable` if the active profile does not advertise `launch`.
+
+### `STOP <col> [if_epoch=<u32>]`
+
+Stops the active clip on track `col` via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopTrack`).
+
+```
+STOP <col> [if_epoch=<u32>]
+```
+
+Success: `OK col=<c>`.
+
+- Validates `col < cols` (`ERR clip_out_of_range`) and track validity (`ERR invalid_track`).
+
+### `STOP_ALL [if_epoch=<u32>]`
+
+Stops all playing clips via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopAll`).
+
+```
+STOP_ALL [if_epoch=<u32>]
+```
+
+Success: `OK`.
+
 ## Errors
 
 Every failure is a single line:
@@ -243,6 +310,11 @@ Parser / framing messages (from `src/proto.c`, or a bad note line in a batch):
 - `usage: DELETE <col> <row> <note|-1> <tick_start> <tick_end> [if_epoch=<u32>]`
 - `usage: CLEAR <col> <row> [if_epoch=<u32>]`
 - `usage: SET_LEN <col> <row> <len_ticks> [if_epoch=<u32>]`
+- `usage: POS [col]`
+- `usage: SCENES`
+- `usage: LAUNCH <row> [col] [if_epoch=<u32>]`
+- `usage: STOP <col> [if_epoch=<u32>]`
+- `usage: STOP_ALL [if_epoch=<u32>]`
 
 Runtime messages (from `src/bridge.c`):
 
@@ -250,10 +322,13 @@ Runtime messages (from `src/bridge.c`):
 - `missing_rb_increment` — `dlsym` of `_ZSt18_Rb_tree_incrementPKSt18_Rb_tree_node_base` failed
 - `epoch_mismatch` — `if_epoch=` did not match the live epoch
 - `clip_out_of_range` — `col`/`row` outside the current grid
-- `invalid_track` — `SET_LEN` target column has no valid track
+- `invalid_track` — target column has no valid track
 - `invalid_sequence` — `SET_LEN` on a Clip Matrix row could not resolve the current sequence
-- `no_clip_at_slot` — no clip at that slot (and auto-create did not apply or failed)
+- `no_clip_at_slot` — no clip at that slot or row (and auto-create did not apply or failed)
 - `invalid_event_owner` — clip exists but its event-list owner is not valid
+- `pos_unavailable` — active profile does not support `POS`
+- `meta_unavailable` — active profile does not support `SCENES` / metadata
+- `launch_unavailable` — active profile does not support `LAUNCH` / `STOP` / `STOP_ALL`
 - `unsupported_cmd` — reached the UI handler with an unexpected command kind
 - `ui_thread_timeout` — the UI thread did not accept the request within 2 seconds
 
@@ -266,9 +341,10 @@ Runtime messages (from `src/bridge.c`):
 | Max notes in a `READ` response | 2048 |
 | Max clips in a `LIST` response | 512 |
 | Max tracks in a `TRACKS` response | 128 |
+| Max scenes in a `SCENES` response | 128 |
 | Max clients | 8 |
 | Command line length | 511 characters |
 
 ## `mpc-clip-ctl`
 
-The CLI talks to `/run/mpc-ext.sock` (or `MPC_EXT_SOCK`) and supports: `hello`, `tracks`, `list`, `read`, `write`, `delete`, `clear`, `set-len`, and `demo-2track` (writes a 22-note drum pattern to column 0 and an 8-note bass line to column 1, then reads both back). It does not expose `REPLACE` or `WRITE_BATCH` as subcommands, though `demo-2track` sends `WRITE_BATCH` directly.
+The CLI talks to `/run/mpc-ext.sock` (or `MPC_EXT_SOCK`) and supports: `hello`, `tracks`, `scenes`, `list`, `pos [col]`, `launch <row> [col]`, `stop <col>`, `stop-all`, `read`, `write`, `delete`, `clear`, `set-len`, and `demo-2track` (writes a 22-note drum pattern to column 0 and an 8-note bass line to column 1, then reads both back). It does not expose `REPLACE` or `WRITE_BATCH` as subcommands, though `demo-2track` sends `WRITE_BATCH` directly.
