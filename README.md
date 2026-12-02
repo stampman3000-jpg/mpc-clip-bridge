@@ -40,6 +40,14 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
+## 1.1.0
+
+- Added read-only `POS` and `POS <col>` commands returning live clip playhead ticks (960 PPQ), effective loop length, independent Main `loop_len`, global `playing`/`rec`, live `bpm`, time signature (`ts_num`/`ts_den`), `seq_tick`/`seq_len`, monotonic timestamp (`ts_us`), and `epoch`.
+- `HELLO` now advertises `pos` in `caps=` on profiles with verified playhead coordinates (`gen1-3.10.1.12` and `gen2-3.10.1.12`). Zero new hooks.
+- `mpc-clip-ctl` now supports `pos` and `pos <col>`.
+- Gen 1 (`armv7`) is verified live on an MPC One. Gen 2 (`aarch64`) is packaged and not yet tested on hardware.
+- Ships as a new release beside 1.0.1.
+
 ## 1.0.1
 
 - `LIST` now reports `loop_len` on Main (`row=0`): the track's independent loop length in ticks, or `0` when the track follows the sequence.
