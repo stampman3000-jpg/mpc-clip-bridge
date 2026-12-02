@@ -231,14 +231,28 @@ static uint64_t monotonic_us(void) {
     return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)(ts.tv_nsec / 1000L);
 }
 
-static double rd_double_consistent(uintptr_t addr) {
-    double a = 0.0, b = 0.0;
-    for (int i = 0; i < 4; i++) {
-        memcpy(&a, (const void *)addr, sizeof(a));
-        memcpy(&b, (const void *)addr, sizeof(b));
-        if (memcmp(&a, &b, sizeof(a)) == 0) return a;
+static int playback_is_playing(uintptr_t playback) {
+    return (int)NATIVE_FN(g_prof->rva_playback_is_playing,
+                          uint8_t (*)(uintptr_t))(playback);
+}
+
+static double read_effective_bpm(uintptr_t seq) {
+    float bpm = 0.0f;
+    uintptr_t song = rd_ptr(seq + g_prof->off_seq_song);
+    if (ptr_ok(song) && rd32(song + g_prof->off_song_active) != 0u) {
+        memcpy(&bpm, (const void *)(song + g_prof->off_song_bpm), sizeof(bpm));
+    } else {
+        uintptr_t master = rd_ptr(seq + g_prof->off_seq_master_tempo);
+        if (ptr_ok(master) && *(const uint8_t *)(master + g_prof->off_master_en) != 0u) {
+            memcpy(&bpm, (const void *)(master + g_prof->off_master_bpm), sizeof(bpm));
+        } else {
+            uintptr_t cur_seq = rd_ptr(seq + g_prof->off_seq_cur_sequence);
+            if (ptr_ok(cur_seq)) {
+                memcpy(&bpm, (const void *)(cur_seq + g_prof->off_sequence_bpm), sizeof(bpm));
+            }
+        }
     }
-    return a;
+    return (bpm >= 10.0f && bpm <= 999.0f) ? (double)bpm : 0.0;
 }
 
 static NativeEvent make_note_event(const CbNote *n) {
@@ -660,14 +674,16 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         resp->seq_tick = seq_get_now_tick(seq);
         resp->seq_len = row0_clip_extent(project, 0);
 
+        uintptr_t playback = rd_ptr(seq + g_prof->off_seq_playback);
+        if (ptr_ok(playback)) {
+            resp->playing = playback_is_playing(playback) ? 1 : 0;
+        }
         uintptr_t transport = rd_ptr(seq + g_prof->off_seq_transport);
         if (ptr_ok(transport)) {
             uint32_t st = rd32(transport + g_prof->off_transport_state);
-            resp->playing = (st == 1u || st == 2u) ? 1 : 0;
-            resp->rec = (st == 2u) ? 1 : 0;
-            double bpm = rd_double_consistent(transport + g_prof->off_transport_bpm);
-            resp->bpm = (bpm >= 10.0 && bpm <= 999.0) ? bpm : 0.0;
+            resp->rec = (st == 1u || st == 2u) ? 1 : 0;
         }
+        resp->bpm = read_effective_bpm(seq);
 
         resp->ts_num = 4u;
         resp->ts_den = 4u;
