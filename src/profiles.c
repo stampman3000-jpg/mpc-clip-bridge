@@ -111,7 +111,23 @@ static const CbProfile CB_PROFILES[] = {
         .rva_step_modified_release  = 0x0206dfdcu,
         .rva_step_command_factory   = 0x01ac7a64u,
         .rva_string_default         = 0x00954a18u,
-        .rva_string_destroy         = 0x00940bc0u
+        .rva_string_destroy         = 0x00940bc0u,
+
+        .rva_sequencer_vptr         = 0x06e76e6cu,
+        .rva_clip_players_vptr      = 0x06df9d14u,
+        .off_lanes_sequencer        = 0x1a8u,
+        .off_seq_clip_players       = 0x3f4u,
+        .off_seq_transport          = 0x3fcu,
+        .off_seq_clock              = 0x400u,
+        .off_seq_timesig            = 0x2e8u,
+        .off_transport_bpm          = 0x0d8u,
+        .off_transport_state        = 0x258u,
+        .off_clock_tick             = 0x0a8u,
+        .off_timesig_num            = 0x078u,
+        .off_timesig_tpb            = 0x07cu,
+        .rva_seq_get_now_tick       = 0x01ff99ccu,
+        .rva_cp_get_clip_tick       = 0x01fdac3cu,
+        .rva_cp_is_clip_playing     = 0x01fdaa18u
     },
 
     /* ----------------------------------------------------------------------
@@ -219,7 +235,23 @@ static const CbProfile CB_PROFILES[] = {
         .rva_step_modified_release  = 0x017270e0u,
         .rva_step_command_factory   = 0x01fcdb40u,
         .rva_string_default         = 0x01057cecu,
-        .rva_string_destroy         = 0x01045a80u
+        .rva_string_destroy         = 0x01045a80u,
+
+        .rva_sequencer_vptr         = 0x07c6c698u,
+        .rva_clip_players_vptr      = 0x07b78220u,
+        .off_lanes_sequencer        = 0x348u,
+        .off_seq_clip_players       = 0x788u,
+        .off_seq_transport          = 0x798u,
+        .off_seq_clock              = 0x7a0u,
+        .off_seq_timesig            = 0x5c0u,
+        .off_transport_bpm          = 0x148u,
+        .off_transport_state        = 0x430u,
+        .off_clock_tick             = 0x130u,
+        .off_timesig_num            = 0x0e0u,
+        .off_timesig_tpb            = 0x0e4u,
+        .rva_seq_get_now_tick       = 0x02479140u,
+        .rva_cp_get_clip_tick       = 0x0245e3a0u,
+        .rva_cp_is_clip_playing     = 0x0245e1b0u
     }
 };
 

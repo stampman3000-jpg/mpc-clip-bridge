@@ -117,7 +117,34 @@ typedef struct {
     uint32_t    rva_step_command_factory;
     uint32_t    rva_string_default;
     uint32_t    rva_string_destroy;
+
+    /* Playhead / transport (optional: 0 = unavailable -> ERR pos_unavailable) */
+    uint32_t    rva_sequencer_vptr;
+    uint32_t    rva_clip_players_vptr;
+    uint32_t    off_lanes_sequencer;
+    uint32_t    off_seq_clip_players;
+    uint32_t    off_seq_transport;
+    uint32_t    off_seq_clock;
+    uint32_t    off_seq_timesig;
+    uint32_t    off_transport_bpm;
+    uint32_t    off_transport_state;
+    uint32_t    off_clock_tick;
+    uint32_t    off_timesig_num;
+    uint32_t    off_timesig_tpb;
+    uint32_t    rva_seq_get_now_tick;
+    uint32_t    rva_cp_get_clip_tick;
+    uint32_t    rva_cp_is_clip_playing;
 } CbProfile;
+
+/* Returns 1 if the profile has verified playhead/transport coordinates. */
+static inline int cb_profile_has_pos(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->rva_sequencer_vptr != 0u &&
+           prof->rva_clip_players_vptr != 0u &&
+           prof->rva_seq_get_now_tick != 0u &&
+           prof->rva_cp_get_clip_tick != 0u &&
+           prof->rva_cp_is_clip_playing != 0u;
+}
 
 /* Look up a profile matching both CPU architecture and exact 20-byte Build ID.
  * Returns NULL if no profile matches. */

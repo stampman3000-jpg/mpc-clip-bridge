@@ -131,6 +131,9 @@ static void test_all_profiles_sanity(void) {
         assert(p->rva_clip_lookup != 0 && p->rva_step_command_factory != 0);
         assert(p->off_queues_ui_subobj == (p->arch == CB_ARCH_ARM32 ? 4u : 8u));
         assert(p->off_rb_node_payload == (p->arch == CB_ARCH_ARM32 ? 0x10u : 0x20u));
+        assert(cb_profile_has_pos(p) == 1);
+        assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
+        assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
 
         test_prologue_verification_for_profile(p);
     }

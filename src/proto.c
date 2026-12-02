@@ -179,6 +179,31 @@ int cb_parse_header(const char *line, CbRequest *req, uint32_t *expect_lines,
         req->if_epoch = parse_if_epoch(line);
         return 1;
     }
+    if (strcmp(verb, "POS") == 0) {
+        char extra[32] = {0};
+        unsigned col = 0;
+        int n = sscanf(line, " %*s %31s %31s", extra, extra);
+        if (n <= 0) {
+            req->kind = CB_CMD_POS;
+            req->pos_single = 0;
+            return 1;
+        }
+        if (n == 1) {
+            char *end = NULL;
+            if (extra[0] != '-' && extra[0] != '+') {
+                unsigned long v = strtoul(extra, &end, 10);
+                if (end && end != extra && *end == '\0' && v < 128ul) {
+                    col = (unsigned)v;
+                    req->kind = CB_CMD_POS;
+                    req->pos_single = 1;
+                    req->col = col;
+                    return 1;
+                }
+            }
+        }
+        set_err(err, err_cap, "usage: POS [col]");
+        return 0;
+    }
 
     set_err(err, err_cap, "unknown command");
     return 0;
@@ -204,8 +229,9 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
     switch (req->kind) {
         case CB_CMD_HELLO:
             return appendf(buf, cap, 0,
-                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
+                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len%s epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
                 MPC_EXT_PROTO_VER, fw_ver ? fw_ver : "unknown",
+                resp->has_pos ? ",pos" : "",
                 resp->epoch, resp->rev,
                 resp->ready, resp->cols, resp->rows,
                 resp->sel_col, resp->sel_row, resp->seq_mode);
@@ -244,6 +270,34 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
             return appendf(buf, cap, 0, "OK deleted=%u\n", resp->affected);
         case CB_CMD_SET_LEN:
             return appendf(buf, cap, 0, "OK len=%" PRId64 "\n", resp->length_ticks);
+        case CB_CMD_POS:
+            if (req->pos_single) {
+                const CbClipPos *p = &resp->pos_clips[0];
+                pos = appendf(buf, cap, 0,
+                    "OK col=%u row=%d state=%u tick=%" PRId64 " len=%" PRId64,
+                    p->col, p->row, p->state, p->tick, p->len);
+                if (p->row == 0) {
+                    pos = appendf(buf, cap, pos, " loop_len=%" PRId64, p->track_loop_ticks);
+                }
+                return appendf(buf, cap, pos,
+                    " playing=%d seq_tick=%" PRId64 " seq_len=%" PRId64 " bpm=%.2f ts_us=%" PRIu64 " epoch=%u\n",
+                    resp->playing, resp->seq_tick, resp->seq_len, resp->bpm, resp->ts_us, resp->epoch);
+            }
+            pos = appendf(buf, cap, 0,
+                "TRANSPORT playing=%d rec=%d bpm=%.2f ts_num=%u ts_den=%u seq_tick=%" PRId64 " seq_len=%" PRId64 " ts_us=%" PRIu64 " epoch=%u\n",
+                resp->playing, resp->rec, resp->bpm, resp->ts_num, resp->ts_den,
+                resp->seq_tick, resp->seq_len, resp->ts_us, resp->epoch);
+            for (uint32_t i = 0; i < resp->pos_count; i++) {
+                const CbClipPos *p = &resp->pos_clips[i];
+                pos = appendf(buf, cap, pos,
+                    "CLIP col=%u row=%d state=%u tick=%" PRId64 " len=%" PRId64,
+                    p->col, p->row, p->state, p->tick, p->len);
+                if (p->row == 0) {
+                    pos = appendf(buf, cap, pos, " loop_len=%" PRId64, p->track_loop_ticks);
+                }
+                pos = appendf(buf, cap, pos, "\n");
+            }
+            return appendf(buf, cap, pos, "END count=%u\n", resp->pos_count);
         default:
             return appendf(buf, cap, 0, "ERR unknown\n");
     }

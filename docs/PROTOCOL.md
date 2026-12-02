@@ -49,11 +49,11 @@ HELLO
 Success:
 
 ```
-OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
+OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos] epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
 ```
 
 - `fw` is the profile's firmware string (for the shipped profiles, `3.10.1.12`), or `unknown` if no profile is bound.
-- `caps` is currently the fixed string `native_clips_rw,tracks,epoch,set_len`.
+- `caps` is `native_clips_rw,tracks,epoch,set_len,pos` on profiles with verified playhead/transport coordinates (or without `,pos` on profiles where `POS` is unavailable).
 - `ready` is `1` only when the live clip-lanes context could be resolved on the UI thread. If the addin is loaded but no project root is available yet, `HELLO` still succeeds with `ready=0`, `sel_col=-1`, `sel_row=-1`, and `epoch`/`rev`/`cols`/`rows` at `0`.
 - `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project.
 - `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can poll `HELLO` and skip `TRACKS` / `LIST` / `READ` while `(epoch, rev)` is unchanged.
@@ -98,6 +98,43 @@ END count=<k>
 - `loop_len` appears on `row=0` and gives the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
 - `sel` is `1` when this slot is the selected column and row from `HELLO`.
 - `state` is the raw `uint32` returned by MPC's clip-state function. A community test on MPC Live III observed `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
+
+### `POS [col]`
+
+Returns live playback position and global transport state without walking any event RB-trees.
+
+Single-track form:
+
+```
+POS <col>
+```
+
+Success (single line):
+
+```
+OK col=<c> row=<r> state=<s> tick=<t> len=<ticks> [loop_len=<ticks>] playing=<0|1> seq_tick=<t> seq_len=<ticks> bpm=<f.2f> ts_us=<u64> epoch=<u32>
+```
+
+Batched form (all active/playing tracks + global transport in one UI-thread sample):
+
+```
+POS
+```
+
+Success (multi-line):
+
+```
+TRANSPORT playing=<0|1> rec=<0|1> bpm=<f.2f> ts_num=<n> ts_den=<d> seq_tick=<t> seq_len=<ticks> ts_us=<u64> epoch=<u32>
+CLIP col=<c> row=<r> state=<s> tick=<t> len=<ticks> [loop_len=<ticks>]
+...
+END count=<k>
+```
+
+- `row` is the active row (`0` = Main/Sequence, `>= 1` = Clip Matrix), or `-1` in `POS <col>` when no clip is active on that track (`tick=-1`, `len=0`).
+- `tick` is the clip-relative playhead position in native 960 PPQ ticks.
+- `loop_len` is present on `row=0` (`0` = follows sequence length, `> 0` = independent track loop) and omitted on `row != 0`.
+- `ts_us` is `CLOCK_MONOTONIC` in microseconds captured at sample time for client-side interpolation.
+- Returns `ERR pos_unavailable` if the active profile does not support playhead queries.
 
 ### `READ <col> <row>`
 

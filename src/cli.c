@@ -106,7 +106,7 @@ static int run_demo_2track(int fd, unsigned row) {
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr,
-            "Usage: mpc-clip-ctl <hello|tracks|list|read|write|delete|clear|set-len|demo-2track> [args...]\n");
+            "Usage: mpc-clip-ctl <hello|tracks|list|pos|read|write|delete|clear|set-len|demo-2track> [args...]\n");
         return 2;
     }
     const char *sock = getenv("MPC_EXT_SOCK");
@@ -123,6 +123,11 @@ int main(int argc, char **argv) {
         rc = send_cmd(fd, "TRACKS\n", 1);
     } else if (strcmp(argv[1], "list") == 0) {
         rc = send_cmd(fd, "LIST\n", 1);
+    } else if (strcmp(argv[1], "pos") == 0 && argc == 2) {
+        rc = send_cmd(fd, "POS\n", 1);
+    } else if (strcmp(argv[1], "pos") == 0 && argc == 3) {
+        snprintf(cmd, sizeof(cmd), "POS %s\n", argv[2]);
+        rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "read") == 0 && argc == 4) {
         snprintf(cmd, sizeof(cmd), "READ %s %s\n", argv[2], argv[3]);
         rc = send_cmd(fd, cmd, 1);

@@ -51,7 +51,18 @@ static void test_parse_commands(void) {
            req.tick_end == 1920 && req.if_epoch == 5 && expect == 0);
     assert(cb_parse_header("SET_LEN 2 0 60", &req, &expect, err, sizeof(err)) == 0);
 
+    assert(cb_parse_header("POS", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_POS && req.pos_single == 0 && expect == 0);
+    assert(cb_parse_header("POS 3", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_POS && req.pos_single == 1 && req.col == 3 && expect == 0);
+    assert(cb_parse_header("POS 0", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_POS && req.pos_single == 1 && req.col == 0);
+
     /* Reject invalid inputs */
+    assert(cb_parse_header("POS 128", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("POS -1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("POS abc", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("POS 0 1", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("READ 999 0", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("WRITE 0 0 128 0 100 240", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("WRITE_BATCH 0 0 0", &req, &expect, err, sizeof(err)) == 0);
@@ -66,6 +77,11 @@ static void test_format_responses(void) {
     size_t n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
     assert(n > 0);
     assert(strstr(buf, "OK proto=2 fw=3.10.1.12 caps=native_clips_rw,tracks,epoch,set_len epoch=3 rev=12 ready=1 cols=8 rows=4 sel_col=0 sel_row=1 seq_mode=0\n") != NULL);
+
+    resp.has_pos = 1;
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strstr(buf, "OK proto=2 fw=3.10.1.12 caps=native_clips_rw,tracks,epoch,set_len,pos epoch=3 rev=12 ready=1 cols=8 rows=4 sel_col=0 sel_row=1 seq_mode=0\n") != NULL);
 
     req.kind = CB_CMD_SET_LEN;
     memset(&resp, 0, sizeof(resp));
@@ -112,6 +128,53 @@ static void test_format_responses(void) {
     assert(strstr(buf, "NOTE tick=0 note=36 vel=127 len=240 prob=100\n") != NULL);
     assert(strstr(buf, "NOTE tick=240 note=42 vel=64 len=240 prob=90\n") != NULL);
     assert(strstr(buf, "END count=2\n") != NULL);
+
+    /* POS single-track (Main row=0 with loop_len) */
+    req.kind = CB_CMD_POS;
+    req.pos_single = 1;
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    resp.playing = 1;
+    resp.bpm = 120.0;
+    resp.seq_tick = 720;
+    resp.seq_len = 3840;
+    resp.ts_us = 184920312ULL;
+    resp.epoch = 3;
+    resp.pos_count = 1;
+    resp.pos_clips[0] = (CbClipPos){
+        .col = 0, .row = 0, .state = 4, .tick = 720, .len = 3840, .track_loop_ticks = 0
+    };
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strcmp(buf,
+        "OK col=0 row=0 state=4 tick=720 len=3840 loop_len=0 playing=1 seq_tick=720 seq_len=3840 bpm=120.00 ts_us=184920312 epoch=3\n") == 0);
+
+    /* POS single-track (Clip Matrix row>0 omits loop_len) */
+    resp.pos_clips[0] = (CbClipPos){
+        .col = 1, .row = 2, .state = 4, .tick = 240, .len = 1920
+    };
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf,
+        "OK col=1 row=2 state=4 tick=240 len=1920 playing=1 seq_tick=720 seq_len=3840 bpm=120.00 ts_us=184920312 epoch=3\n") == 0);
+
+    /* POS batched (all active tracks + transport) */
+    req.pos_single = 0;
+    resp.rec = 0;
+    resp.ts_num = 4;
+    resp.ts_den = 4;
+    resp.pos_count = 2;
+    resp.pos_clips[0] = (CbClipPos){
+        .col = 0, .row = 0, .state = 4, .tick = 720, .len = 3840, .track_loop_ticks = 0
+    };
+    resp.pos_clips[1] = (CbClipPos){
+        .col = 1, .row = 2, .state = 4, .tick = 240, .len = 1920
+    };
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf,
+        "TRANSPORT playing=1 rec=0 bpm=120.00 ts_num=4 ts_den=4 seq_tick=720 seq_len=3840 ts_us=184920312 epoch=3\n"
+        "CLIP col=0 row=0 state=4 tick=720 len=3840 loop_len=0\n"
+        "CLIP col=1 row=2 state=4 tick=240 len=1920\n"
+        "END count=2\n") == 0);
 
     resp.ok = 0;
     snprintf(resp.err, sizeof(resp.err), "no_clip_at_slot");

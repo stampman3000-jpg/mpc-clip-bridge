@@ -211,6 +211,36 @@ static int64_t clip_extent(uintptr_t clip_obj) {
     return NATIVE_FN(g_prof->rva_clip_extent, int64_t (*)(uintptr_t))(clip_obj);
 }
 
+static int64_t seq_get_now_tick(uintptr_t seq) {
+    return NATIVE_FN(g_prof->rva_seq_get_now_tick, int64_t (*)(uintptr_t))(seq);
+}
+
+static int64_t cp_get_clip_tick(uintptr_t cp, uintptr_t trk, uint32_t row) {
+    return NATIVE_FN(g_prof->rva_cp_get_clip_tick,
+                     int64_t (*)(uintptr_t, uintptr_t, uint32_t))(cp, trk, row);
+}
+
+static int cp_is_clip_playing(uintptr_t cp, uintptr_t trk, uint32_t row) {
+    return (int)NATIVE_FN(g_prof->rva_cp_is_clip_playing,
+                          uint8_t (*)(uintptr_t, uintptr_t, uint32_t))(cp, trk, row);
+}
+
+static uint64_t monotonic_us(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)(ts.tv_nsec / 1000L);
+}
+
+static double rd_double_consistent(uintptr_t addr) {
+    double a = 0.0, b = 0.0;
+    for (int i = 0; i < 4; i++) {
+        memcpy(&a, (const void *)addr, sizeof(a));
+        memcpy(&b, (const void *)addr, sizeof(b));
+        if (memcmp(&a, &b, sizeof(a)) == 0) return a;
+    }
+    return a;
+}
+
 static NativeEvent make_note_event(const CbNote *n) {
     float vel = (float)n->vel / 127.0f;
 #if defined(__aarch64__)
@@ -460,6 +490,59 @@ static void update_epoch_and_rev(uintptr_t lanes, uintptr_t project,
     }
 }
 
+static int sample_track_pos(uintptr_t lanes, uintptr_t project, uintptr_t cp,
+                            uint32_t col, uint32_t rows, CbClipPos *out) {
+    memset(out, 0, sizeof(*out));
+    out->col = col;
+    out->row = -1;
+    out->tick = -1;
+
+    uintptr_t trk = clip_track(lanes, col);
+    if (!has_vptr(trk, g_prof->rva_track_vptr)) return 0;
+
+    int32_t active_r = -1;
+    uint32_t active_state = 0;
+    int32_t queued_r = -1;
+    uint32_t queued_state = 0;
+
+    for (uint32_t r = 0; r < rows; r++) {
+        uint32_t s = clip_state(lanes, col, r);
+        int playing = cp_is_clip_playing(cp, trk, r);
+        if (s == 4u || playing) {
+            active_r = (int32_t)r;
+            active_state = s;
+            break;
+        }
+        if (queued_r < 0 && s > 2u) {
+            queued_r = (int32_t)r;
+            queued_state = s;
+        }
+    }
+
+    if (active_r < 0 && queued_r >= 0) {
+        active_r = queued_r;
+        active_state = queued_state;
+    }
+
+    if (active_r < 0) {
+        out->state = (rows > 0u) ? clip_state(lanes, col, 0u) : 0u;
+        return 0;
+    }
+
+    out->row = active_r;
+    out->state = active_state;
+    out->tick = cp_get_clip_tick(cp, trk, (uint32_t)active_r);
+    if (active_r == 0) {
+        out->track_loop_ticks = row0_track_loop_length(trk);
+        out->len = row0_clip_extent(project, out->track_loop_ticks);
+    } else {
+        NativeShared clip = clip_lookup(lanes, col, (uint32_t)active_r);
+        out->len = has_vptr(clip.object, g_prof->rva_clip_vptr) ? clip_extent(clip.object) : 0;
+        shared_release(&clip);
+    }
+    return 1;
+}
+
 static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
     const CbRequest *req = &g_req;
     CbResponse *resp = &g_resp;
@@ -472,6 +555,7 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
     if (req->kind == CB_CMD_HELLO) {
         resp->ok = 1;
         resp->ready = ctx_ok;
+        resp->has_pos = cb_profile_has_pos(g_prof);
         resp->cols = cols;
         resp->rows = rows;
         resp->sel_col = -1;
@@ -545,6 +629,65 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
                     ci->selected = ((int32_t)c == sel_col && (int32_t)r == sel_row) ? 1u : 0u;
                 }
                 shared_release(&clip);
+            }
+        }
+        resp->ok = 1;
+        return;
+    }
+
+    if (req->kind == CB_CMD_POS) {
+        if (!cb_profile_has_pos(g_prof)) {
+            resp_fail(resp, "pos_unavailable");
+            return;
+        }
+        if (req->pos_single && req->col >= cols) {
+            resp_fail(resp, "clip_out_of_range");
+            return;
+        }
+        uintptr_t seq = rd_ptr(lanes + g_prof->off_lanes_sequencer);
+        if (!has_vptr(seq, g_prof->rva_sequencer_vptr)) {
+            resp_fail(resp, "pos_unavailable");
+            return;
+        }
+        uintptr_t cp = rd_ptr(seq + g_prof->off_seq_clip_players);
+        if (!has_vptr(cp, g_prof->rva_clip_players_vptr)) {
+            resp_fail(resp, "pos_unavailable");
+            return;
+        }
+
+        resp->ts_us = monotonic_us();
+        resp->epoch = g_epoch;
+        resp->seq_tick = seq_get_now_tick(seq);
+        resp->seq_len = row0_clip_extent(project, 0);
+
+        uintptr_t transport = rd_ptr(seq + g_prof->off_seq_transport);
+        if (ptr_ok(transport)) {
+            uint32_t st = rd32(transport + g_prof->off_transport_state);
+            resp->playing = (st == 1u || st == 2u) ? 1 : 0;
+            resp->rec = (st == 2u) ? 1 : 0;
+            double bpm = rd_double_consistent(transport + g_prof->off_transport_bpm);
+            resp->bpm = (bpm >= 10.0 && bpm <= 999.0) ? bpm : 0.0;
+        }
+
+        resp->ts_num = 4u;
+        resp->ts_den = 4u;
+        uintptr_t ts_obj = rd_ptr(seq + g_prof->off_seq_timesig);
+        if (ptr_ok(ts_obj)) {
+            int32_t num = (int32_t)rd32(ts_obj + g_prof->off_timesig_num);
+            int32_t tpb = (int32_t)rd32(ts_obj + g_prof->off_timesig_tpb);
+            if (num >= 1 && num <= 64) resp->ts_num = (uint32_t)num;
+            if (tpb > 0 && (3840 % tpb) == 0) resp->ts_den = (uint32_t)(3840 / tpb);
+        }
+
+        if (req->pos_single) {
+            sample_track_pos(lanes, project, cp, req->col, rows, &resp->pos_clips[0]);
+            resp->pos_count = 1u;
+        } else {
+            for (uint32_t c = 0; c < cols && resp->pos_count < CB_MAX_TRACKS; c++) {
+                CbClipPos tmp;
+                if (sample_track_pos(lanes, project, cp, c, rows, &tmp)) {
+                    resp->pos_clips[resp->pos_count++] = tmp;
+                }
             }
         }
         resp->ok = 1;
@@ -856,6 +999,7 @@ static int dispatch_to_ui(const CbRequest *req, CbResponse *out_resp) {
         if (req->kind == CB_CMD_HELLO) {
             out_resp->ok = 1;
             out_resp->ready = 0;
+            out_resp->has_pos = cb_profile_has_pos(g_prof);
             out_resp->sel_col = -1;
             out_resp->sel_row = -1;
             return 1;

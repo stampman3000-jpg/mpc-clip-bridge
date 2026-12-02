@@ -25,7 +25,8 @@ typedef enum {
     CB_CMD_REPLACE,
     CB_CMD_DELETE,
     CB_CMD_CLEAR,
-    CB_CMD_SET_LEN
+    CB_CMD_SET_LEN,
+    CB_CMD_POS
 } CbCmdKind;
 
 typedef struct {
@@ -55,10 +56,20 @@ typedef struct {
 } CbClipInfo;
 
 typedef struct {
+    uint32_t col;
+    int32_t  row;              /* active row (0 = Main, >= 1 = Clip Matrix), or -1 if inactive */
+    uint32_t state;            /* raw clip state (2 = stopped, 4 = playing, etc.) */
+    int64_t  tick;             /* clip-relative tick (960 PPQ), or -1 if inactive */
+    int64_t  len;              /* effective playback length in ticks */
+    int64_t  track_loop_ticks; /* row 0: independent track loop, or 0 for sequence length */
+} CbClipPos;
+
+typedef struct {
     CbCmdKind kind;
     uint32_t  col;
     uint32_t  row;
     uint32_t  if_epoch;    /* 0 = unchecked, otherwise must match live project epoch */
+    int       pos_single;  /* CB_CMD_POS: 1 = single track (POS <col>), 0 = batched (POS) */
     int32_t   note_filter; /* -1 = any note, else 0..127 */
     int64_t   tick_start;
     int64_t   tick_end;
@@ -71,6 +82,7 @@ typedef struct {
     char       err[128];
     /* HELLO */
     int        ready;
+    int        has_pos;
     uint32_t   epoch;
     uint32_t   rev;
     uint32_t   cols;
@@ -91,6 +103,17 @@ typedef struct {
     uint32_t   affected;
     uint32_t   removed;
     int64_t    length_ticks;
+    /* POS */
+    int        playing;
+    int        rec;
+    double     bpm;
+    uint32_t   ts_num;
+    uint32_t   ts_den;
+    int64_t    seq_tick;
+    int64_t    seq_len;
+    uint64_t   ts_us;
+    uint32_t   pos_count;
+    CbClipPos  pos_clips[CB_MAX_TRACKS];
 } CbResponse;
 
 /* Parse a command header line. For WRITE_BATCH, returns expected note lines
