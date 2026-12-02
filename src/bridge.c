@@ -232,8 +232,9 @@ static uint64_t monotonic_us(void) {
 }
 
 static int playback_is_playing(uintptr_t playback) {
-    return (int)NATIVE_FN(g_prof->rva_playback_is_playing,
-                          uint8_t (*)(uintptr_t))(playback);
+    uintptr_t tr = rd_ptr(playback + g_prof->off_playback_transport);
+    if (!ptr_ok(tr)) return 0;
+    return *(const uint8_t *)(tr + g_prof->off_transport_playing) != 0u ? 1 : 0;
 }
 
 static double read_effective_bpm(uintptr_t seq) {

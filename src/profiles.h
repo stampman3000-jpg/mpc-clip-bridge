@@ -139,7 +139,8 @@ typedef struct {
     uint32_t    off_clock_tick;
     uint32_t    off_timesig_num;
     uint32_t    off_timesig_tpb;
-    uint32_t    rva_playback_is_playing;
+    uint32_t    off_playback_transport;
+    uint32_t    off_transport_playing;
     uint32_t    rva_seq_get_now_tick;
     uint32_t    rva_cp_get_clip_tick;
     uint32_t    rva_cp_is_clip_playing;
@@ -150,7 +151,8 @@ static inline int cb_profile_has_pos(const CbProfile *prof) {
     return prof != NULL &&
            prof->rva_sequencer_vptr != 0u &&
            prof->rva_clip_players_vptr != 0u &&
-           prof->rva_playback_is_playing != 0u &&
+           prof->off_playback_transport != 0u &&
+           prof->off_transport_playing != 0u &&
            prof->rva_seq_get_now_tick != 0u &&
            prof->rva_cp_get_clip_tick != 0u &&
            prof->rva_cp_is_clip_playing != 0u;
