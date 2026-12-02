@@ -1,14 +1,17 @@
 # mpc-clip-bridge Feature Roadmap
 
-Planning menu for features beyond v1.0.1 (`HELLO`, `TRACKS`, `LIST`, `READ`, `WRITE`, `WRITE_BATCH`, `REPLACE`, `DELETE`, `CLEAR`, `SET_LEN`).
+Planning menu for features beyond v1.1.0 (`HELLO`, `TRACKS`, `LIST`, `POS`, `READ`, `WRITE`, `WRITE_BATCH`, `REPLACE`, `DELETE`, `CLEAR`, `SET_LEN`).
+
+See [docs/PARAMS-PLAN.md](PARAMS-PLAN.md) for the detailed static-analysis map, protocol design, threading model, and test plans for Rungs 1–5 (metadata, clip launch/stop, `WATCH` notifications, and plugin/track parameter get/set for a Hydra-style modulator).
 
 Every candidate is evaluated against:
 - **Usefulness** to tracker, step-sequencer, and future modulator plugins (TrackBoy, MPC-ForceLink, and others)
 - **Effort** (reverse-engineering + C implementation + Gen 1 & Gen 2 profiles + tests)
 - **Risk** (hook count, threading safety, Undo/save hygiene, firmware portability)
 - **Reachability** based on what `src/profiles.h` and `src/bridge.c` already reach today:
-  - **Confirmed** — object/fields already mapped in `profiles.h` or pure bridge code
-  - **Likely** — lives on an object we already hold (`Root`, `Project`, `Sequence`, `Track`, `Clip`, `MpcClipLanes`, `PluginProgram`, `DrumProgram`) or in the same RB-tree
+  - **Shipped** — implemented and verified on Gen 1 hardware
+  - **Confirmed** — object/fields already mapped in `profiles.h` or verified statically in `MPC-gen1` / pure bridge code
+  - **Likely** — lives on an object we already hold (`Root`, `Project`, `Sequence`, `Track`, `Clip`, `MpcClipLanes`, `PluginProgram`, `DrumProgram`, `InsertEffect`) or in the same RB-tree
   - **Speculative** — requires unmapped subsystems or a new real-time audio-thread hook
 
 ---
@@ -17,18 +20,18 @@ Every candidate is evaluated against:
 
 | Rank | Feature | R/W | Usefulness | Effort | Risk | Reachability | Undo & Safety Fit |
 |---:|---|---|---|---|---|---|---|
-| **1** | **Clip & sequence playhead + transport read (`POS` / `TRANSPORT`)** | Read | **Very High** | Low–Med | Low | **Likely** | Read-only; zero new hooks if UI-safe accessor exists on `MpcClipLanes` / `Transport`. See [PLAYHEAD.md](PLAYHEAD.md). |
-| **2** | **Clip launch & stop (`LAUNCH`, `STOP`, `LAUNCH_ROW`)** | Write | **Very High** | Low–Med | Low–Med | **Likely** | Non-undoable transport action; likely `MpcClipLanes` vtable slots right beside `clip_state`/`clip_create`. Guard with `if_epoch`. |
-| **3** | **Track/clip metadata: mute, solo, arm, colours, clip names, sequence names** | Read | **High** | Low | Very Low | **Confirmed / Likely** | Read-only field reads on already-mapped `Track*`, `Clip*`, `Sequence*` (`Track::name` & `Sequence::length` already mapped). Zero new hooks. |
-| **4** | **Selected pad / pad bank + Drum pad names (`PADS <col>`, extend `HELLO`)** | Read | **High** | Low–Med | Low | **Confirmed** (track/clip) / **Likely** (pad) | `sel_col`, `sel_row`, `seq_mode` are **already shipped** in `HELLO`. Selected pad & pad names live on `DrumProgram*` (already mapped via `rva_drumprogram_vptr`). |
-| **5** | **Sequence list & switching (`SEQS`, `SET_SEQ`)** | R / W | **High** | Low–Med | Low–Med | **Likely** | Read (`SEQS`) is pure UI-thread read from `Project` (`off_project_cur_sequence` already mapped). Write (`SET_SEQ`) is a non-undoable transport/UI action; guard with `if_epoch`. |
-| **6** | **Change notifications (`WATCH` / `SUB` on `rev` & selection)** | Read | **Med–High** | Low–Med | Low | **Confirmed** | Pure bridge code on top of existing `epoch`/`rev`/`sel_col`/`sel_row` fingerprint; zero new hooks. Use a dedicated watch mode or `proto=3` so request/response clients don't break. |
-| **7** | **Track mute / solo / mixer read & discrete write (`MIXER`, `SET_MUTE`, `SET_MIXER`)** | R / W | **Med–High** | Med | Low (R) / Med (W) | **Likely** | Reads are safe UI-thread reads. Writes must route through `CommandFactory` (or verified non-undoable mixer path) with `if_epoch` so `.xpj` saves stay valid and Undo isn't spammed. |
+| **—** | **Clip & sequence playhead + transport read (`POS`)** | Read | **Very High** | Done | Low | **Shipped (v1.1.0)** | Read-only; 0 new hooks. Verified live on Gen 1 MPC One; Gen 2 packaged. See [PLAYHEAD.md](PLAYHEAD.md). |
+| **1** | **Track/clip/scene metadata: colours, names, mute/solo** | Read | **High** | Low | Very Low | **Confirmed** | Read-only field reads on already-mapped `Track*` (`+0x618` / `+0xba8` colour), `Clip*`, `clip_pool` scenes (`+0x24` / `+0x44`). 0 new hooks. See [PARAMS-PLAN.md](PARAMS-PLAN.md). |
+| **2** | **Clip launch & stop (`LAUNCH`, `STOP`, `STOP_ALL`, `LAUNCH_ROW`)** | Write | **Very High** | Low–Med | Low–Med | **Confirmed** | Non-undoable transport action. `launchRow`, `stopTrack`, `stopAll` mapped on Gen 1 & Gen 2; call via `MpcClipLanes` UI wrapper (0 new hooks). Guard with `if_epoch`. See [PARAMS-PLAN.md](PARAMS-PLAN.md). |
+| **3** | **Change notifications (`WATCH` on `rev` & selection)** | Read | **Med–High** | Low–Med | Low | **Confirmed** | Pure bridge C code on top of existing `epoch`/`rev`/`sel_col`/`sel_row`; 0 new hooks. Dedicated watch connection keeps `proto=2` clients intact. See [PARAMS-PLAN.md](PARAMS-PLAN.md). |
+| **4** | **Plugin & track parameter discovery, get & batched set (`PARAMS`, `GET_PARAM`, `SET_PARAM`, `SET_PARAM_BATCH`)** | R / W | **Very High** (Hydra foundation) | Med | Med | **Confirmed** | `PluginProgram + 0x1ad0` embeds `InsertEffect` (`shared_ptr<juce::AudioPluginInstance>` via slot 51; slots 12/16/24/31). Direct writes bypass Undo; client-side smoothing; ~20–60 Hz batched via 0 new hooks. See [PARAMS-PLAN.md](PARAMS-PLAN.md). |
+| **5** | **Selected pad / pad bank + Drum pad names (`PADS <col>`, extend `HELLO`)** | Read | **High** | Low–Med | Low | **Confirmed** (track/clip) / **Likely** (pad) | `sel_col`, `sel_row`, `seq_mode` are **already shipped** in `HELLO`. Selected pad & kit names live on `DrumProgram*` (already mapped via `rva_drumprogram_vptr`). |
+| **6** | **Sequence list & switching (`SEQS`, `SET_SEQ`)** | R / W | **High** | Low–Med | Low–Med | **Likely** | Read (`SEQS`) is pure UI-thread read from `Project` (`off_project_cur_sequence` already mapped). Write (`SET_SEQ`) is a non-undoable transport/UI action; guard with `if_epoch`. |
+| **7** | **Track mixer read & write (`MIXER`, `SET_MUTE`, `SET_MIXER`)** | R / W | **Med–High** | Med | Low (R) / Med (W) | **Likely** | Reads via `Track`/`Mixable` are safe UI-thread reads. Discrete writes can use `SetTrackParameterCommand`; continuous modulation bypasses Undo. |
 | **8** | **Transport control & tempo write (`TRANSPORT play/stop/rec`, `SET_TEMPO`)** | Write | **Med** | Low–Med | Med | **Likely** | Play/stop/rec is non-undoable; `SET_TEMPO` should use `CommandFactory` for Undo + `.xpj`. Guard with `if_epoch` & `ready=1`. |
-| **9** | **Native Undo / Redo trigger (`UNDO`, `REDO`)** | Write | **Med** | Low | Low–Med | **Confirmed / Likely** | `off_lanes_command_manager` (`CommandManager*`) is **already mapped** in `profiles.h`. Useful to keep plugin Undo unified with MPC Undo. |
-| **10** | **Clip automation / CC events in RB-tree (`READ_AUTO`, `WRITE_AUTO`)** | R / W | **High** (trackers/p-locks) | Med | Med | **Likely** | Lives in the exact same `UnsafeSequenceEventList` RB-tree (`bridge.c` currently filters `type == 3` for notes) and uses the same `ModifySequenceEventListCommand` Undo path! |
-| **11** | **Plugin parameter list & UI-rate get/set (`PARAMS`, `GET_PARAM`, `SET_PARAM`)** | R / W | **High** (modulator prep) | Med–High | Med | **Likely** | `PluginProgram*` is already reached (`off_pluginprog_name` sits inside `juce::PluginDescription`). UI-thread calls are fine for discovery & discrete edits, **not** fast LFOs. |
-| **12** | **Real-time cross-track modulator path (audio-rate / buffer-rate param writes)** | Write | **Very High** (new class of plugins) | **High** | **High** | **Speculative** | Needs a 4th hook on the audio thread + lock-free shared-memory ring buffer + strict plugin lifetime guard + Undo bypass. Build #10 and #11 first! |
+| **9** | **Native Undo / Redo trigger (`UNDO`, `REDO`)** | Write | **Med** | Low | Low–Med | **Confirmed / Likely** | `off_lanes_command_manager` (`CommandManager*`) is **already mapped** in `profiles.h`. |
+| **10** | **Clip automation / CC events in RB-tree (`READ_AUTO`, `WRITE_AUTO`)** | R / W | **High** (trackers/p-locks) | Med | Med | **Likely** | Lives in the exact same `UnsafeSequenceEventList` RB-tree (`bridge.c` currently filters `type == 3` for notes) and uses the same `ModifySequenceEventListCommand` Undo path. |
+| **11** | **Audio-rate cross-track modulator path (>30 Hz / buffer-accurate)** | Write | **High** (Phase 2 Hydra) | **High** | **High** | **Speculative** | Needs a 4th hook on the audio thread + lock-free shared-memory modulation table + `epoch`/lifetime guard. Only pursue if Rung 4 (`SET_PARAM_BATCH` at 20–60 Hz) isn't fast enough. |
 
 ---
 
