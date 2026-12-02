@@ -137,7 +137,18 @@ static const CbProfile CB_PROFILES[] = {
         .off_transport_playing      = 0x114u,
         .rva_seq_get_now_tick       = 0x01ff99ccu,
         .rva_cp_get_clip_tick       = 0x01fdac3cu,
-        .rva_cp_is_clip_playing     = 0x01fdaa18u
+        .rva_cp_is_clip_playing     = 0x01fdaa18u,
+
+        .off_track_color            = 0x618u,
+        .off_clip_pool_scenes       = 0x060u,
+        .scene_stride               = 136u,
+        .off_scene_name             = 0x010u,
+        .off_scene_color            = 0x024u,
+
+        .rva_lanes_launch_clip      = 0x01026f8cu,
+        .rva_lanes_launch_row       = 0x01025d78u,
+        .rva_lanes_stop_track       = 0x01026190u,
+        .rva_lanes_stop_all         = 0x010263c4u
     },
 
     /* ----------------------------------------------------------------------
@@ -271,7 +282,18 @@ static const CbProfile CB_PROFILES[] = {
         .off_transport_playing      = 0x1f0u,
         .rva_seq_get_now_tick       = 0x02479140u,
         .rva_cp_get_clip_tick       = 0x0245e3a0u,
-        .rva_cp_is_clip_playing     = 0x0245e1b0u
+        .rva_cp_is_clip_playing     = 0x0245e1b0u,
+
+        .off_track_color            = 0xba8u,
+        .off_clip_pool_scenes       = 0x0c0u,
+        .scene_stride               = 224u,
+        .off_scene_name             = 0x020u,
+        .off_scene_color            = 0x044u,
+
+        .rva_lanes_launch_clip      = 0x0165b5e8u,
+        .rva_lanes_launch_row       = 0x0165a560u,
+        .rva_lanes_stop_track       = 0x0165a8c8u,
+        .rva_lanes_stop_all         = 0x0165ab00u
     }
 };
 

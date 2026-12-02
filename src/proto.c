@@ -21,6 +21,26 @@ static uint32_t parse_if_epoch(const char *line) {
     return (uint32_t)v;
 }
 
+static int parse_u32_token(const char *tok, unsigned max_excl, unsigned *out) {
+    if (!tok || !tok[0] || !isdigit((unsigned char)tok[0])) return 0;
+    char *end = NULL;
+    unsigned long v = strtoul(tok, &end, 10);
+    if (!end || end == tok || *end != '\0' || v >= (unsigned long)max_excl) return 0;
+    *out = (unsigned)v;
+    return 1;
+}
+
+static int parse_if_epoch_token(const char *tok, uint32_t *out) {
+    if (!tok || strncmp(tok, "if_epoch=", 9) != 0) return 0;
+    const char *val = tok + 9;
+    if (!val[0] || !isdigit((unsigned char)val[0])) return 0;
+    char *end = NULL;
+    unsigned long v = strtoul(val, &end, 10);
+    if (!end || end == val || *end != '\0') return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
 int cb_parse_note_line(const char *line, CbNote *out, char *err, size_t err_cap) {
     int note = -1, vel = -1, prob = 100;
     long long tick = -1, len = -1;
@@ -188,20 +208,89 @@ int cb_parse_header(const char *line, CbRequest *req, uint32_t *expect_lines,
             req->pos_single = 0;
             return 1;
         }
-        if (n == 1) {
-            char *end = NULL;
-            if (extra[0] != '-' && extra[0] != '+') {
-                unsigned long v = strtoul(extra, &end, 10);
-                if (end && end != extra && *end == '\0' && v < 128ul) {
-                    col = (unsigned)v;
-                    req->kind = CB_CMD_POS;
-                    req->pos_single = 1;
+        if (n == 1 && parse_u32_token(extra, 128u, &col)) {
+            req->kind = CB_CMD_POS;
+            req->pos_single = 1;
+            req->col = col;
+            return 1;
+        }
+        set_err(err, err_cap, "usage: POS [col]");
+        return 0;
+    }
+    if (strcmp(verb, "SCENES") == 0) {
+        char extra[32] = {0};
+        if (sscanf(line, " %*s %31s", extra) > 0) {
+            set_err(err, err_cap, "usage: SCENES");
+            return 0;
+        }
+        req->kind = CB_CMD_SCENES;
+        return 1;
+    }
+    if (strcmp(verb, "LAUNCH") == 0) {
+        char a1[32] = {0}, a2[32] = {0}, a3[32] = {0}, a4[32] = {0};
+        int n = sscanf(line, " %*s %31s %31s %31s %31s", a1, a2, a3, a4);
+        unsigned row = 0, col = 0;
+        uint32_t ep = 0;
+        if (n >= 1 && n <= 3 && parse_u32_token(a1, 128u, &row)) {
+            if (n == 1) {
+                req->kind = CB_CMD_LAUNCH;
+                req->row = row;
+                req->launch_has_col = 0;
+                return 1;
+            }
+            if (n == 2) {
+                if (parse_if_epoch_token(a2, &ep)) {
+                    req->kind = CB_CMD_LAUNCH;
+                    req->row = row;
+                    req->launch_has_col = 0;
+                    req->if_epoch = ep;
+                    return 1;
+                }
+                if (parse_u32_token(a2, 128u, &col)) {
+                    req->kind = CB_CMD_LAUNCH;
+                    req->row = row;
                     req->col = col;
+                    req->launch_has_col = 1;
                     return 1;
                 }
             }
+            if (n == 3 && parse_u32_token(a2, 128u, &col) && parse_if_epoch_token(a3, &ep)) {
+                req->kind = CB_CMD_LAUNCH;
+                req->row = row;
+                req->col = col;
+                req->launch_has_col = 1;
+                req->if_epoch = ep;
+                return 1;
+            }
         }
-        set_err(err, err_cap, "usage: POS [col]");
+        set_err(err, err_cap, "usage: LAUNCH <row> [col] [if_epoch=<u32>]");
+        return 0;
+    }
+    if (strcmp(verb, "STOP") == 0) {
+        char a1[32] = {0}, a2[32] = {0}, a3[32] = {0};
+        int n = sscanf(line, " %*s %31s %31s %31s", a1, a2, a3);
+        unsigned col = 0;
+        uint32_t ep = 0;
+        if ((n == 1 || (n == 2 && parse_if_epoch_token(a2, &ep))) &&
+            parse_u32_token(a1, 128u, &col)) {
+            req->kind = CB_CMD_STOP;
+            req->col = col;
+            req->if_epoch = ep;
+            return 1;
+        }
+        set_err(err, err_cap, "usage: STOP <col> [if_epoch=<u32>]");
+        return 0;
+    }
+    if (strcmp(verb, "STOP_ALL") == 0) {
+        char a1[32] = {0}, a2[32] = {0};
+        int n = sscanf(line, " %*s %31s %31s", a1, a2);
+        uint32_t ep = 0;
+        if (n <= 0 || (n == 1 && parse_if_epoch_token(a1, &ep))) {
+            req->kind = CB_CMD_STOP_ALL;
+            req->if_epoch = ep;
+            return 1;
+        }
+        set_err(err, err_cap, "usage: STOP_ALL [if_epoch=<u32>]");
         return 0;
     }
 
@@ -229,9 +318,11 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
     switch (req->kind) {
         case CB_CMD_HELLO:
             return appendf(buf, cap, 0,
-                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len%s epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
+                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len%s%s%s epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
                 MPC_EXT_PROTO_VER, fw_ver ? fw_ver : "unknown",
                 resp->has_pos ? ",pos" : "",
+                resp->has_meta ? ",meta" : "",
+                resp->has_launch ? ",launch" : "",
                 resp->epoch, resp->rev,
                 resp->ready, resp->cols, resp->rows,
                 resp->sel_col, resp->sel_row, resp->seq_mode);
@@ -239,10 +330,22 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
             for (uint32_t i = 0; i < resp->track_count; i++) {
                 const CbTrackInfo *t = &resp->tracks[i];
                 pos = appendf(buf, cap, pos,
-                    "TRACK col=%u type=%s name=\"%s\" plugin=\"%s\"\n",
+                    "TRACK col=%u type=%s name=\"%s\" plugin=\"%s\"",
                     t->col, t->type, t->name, t->plugin);
+                if (resp->has_meta) {
+                    pos = appendf(buf, cap, pos, " color=%06x", t->color & 0x00ffffffu);
+                }
+                pos = appendf(buf, cap, pos, "\n");
             }
             return appendf(buf, cap, pos, "END count=%u\n", resp->track_count);
+        case CB_CMD_SCENES:
+            for (uint32_t i = 0; i < resp->scene_count; i++) {
+                const CbSceneInfo *s = &resp->scenes[i];
+                pos = appendf(buf, cap, pos,
+                    "SCENE row=%u name=\"%s\" color=%06x\n",
+                    s->row, s->name, s->color & 0x00ffffffu);
+            }
+            return appendf(buf, cap, pos, "END count=%u\n", resp->scene_count);
         case CB_CMD_LIST:
             for (uint32_t i = 0; i < resp->clip_count; i++) {
                 const CbClipInfo *c = &resp->clips[i];
@@ -270,6 +373,15 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
             return appendf(buf, cap, 0, "OK deleted=%u\n", resp->affected);
         case CB_CMD_SET_LEN:
             return appendf(buf, cap, 0, "OK len=%" PRId64 "\n", resp->length_ticks);
+        case CB_CMD_LAUNCH:
+            if (req->launch_has_col) {
+                return appendf(buf, cap, 0, "OK row=%u col=%u\n", req->row, req->col);
+            }
+            return appendf(buf, cap, 0, "OK row=%u\n", req->row);
+        case CB_CMD_STOP:
+            return appendf(buf, cap, 0, "OK col=%u\n", req->col);
+        case CB_CMD_STOP_ALL:
+            return appendf(buf, cap, 0, "OK\n");
         case CB_CMD_POS:
             if (req->pos_single) {
                 const CbClipPos *p = &resp->pos_clips[0];

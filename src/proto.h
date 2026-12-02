@@ -14,6 +14,7 @@
 #define CB_MAX_READ_NOTES  2048u
 #define CB_MAX_LIST_CLIPS  512u
 #define CB_MAX_TRACKS      128u
+#define CB_MAX_SCENES      128u
 
 typedef enum {
     CB_CMD_NONE = 0,
@@ -26,15 +27,26 @@ typedef enum {
     CB_CMD_DELETE,
     CB_CMD_CLEAR,
     CB_CMD_SET_LEN,
-    CB_CMD_POS
+    CB_CMD_POS,
+    CB_CMD_SCENES,
+    CB_CMD_LAUNCH,
+    CB_CMD_STOP,
+    CB_CMD_STOP_ALL
 } CbCmdKind;
 
 typedef struct {
     uint32_t col;
+    uint32_t color; /* 0x00RRGGBB (0 if unset) */
     char     type[16];
     char     name[64];
     char     plugin[64];
 } CbTrackInfo;
+
+typedef struct {
+    uint32_t row;
+    uint32_t color; /* 0x00RRGGBB (0 if unset) */
+    char     name[64];
+} CbSceneInfo;
 
 typedef struct {
     int64_t  tick;
@@ -70,6 +82,7 @@ typedef struct {
     uint32_t  row;
     uint32_t  if_epoch;    /* 0 = unchecked, otherwise must match live project epoch */
     int       pos_single;  /* CB_CMD_POS: 1 = single track (POS <col>), 0 = batched (POS) */
+    int       launch_has_col; /* CB_CMD_LAUNCH: 1 = LAUNCH <row> <col>, 0 = LAUNCH <row> */
     int32_t   note_filter; /* -1 = any note, else 0..127 */
     int64_t   tick_start;
     int64_t   tick_end;
@@ -83,6 +96,8 @@ typedef struct {
     /* HELLO */
     int        ready;
     int        has_pos;
+    int        has_meta;
+    int        has_launch;
     uint32_t   epoch;
     uint32_t   rev;
     uint32_t   cols;
@@ -93,6 +108,9 @@ typedef struct {
     /* TRACKS */
     uint32_t    track_count;
     CbTrackInfo tracks[CB_MAX_TRACKS];
+    /* SCENES */
+    uint32_t    scene_count;
+    CbSceneInfo scenes[CB_MAX_SCENES];
     /* LIST */
     uint32_t   clip_count;
     CbClipInfo clips[CB_MAX_LIST_CLIPS];

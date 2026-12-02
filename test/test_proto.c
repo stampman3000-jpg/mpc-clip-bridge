@@ -58,7 +58,44 @@ static void test_parse_commands(void) {
     assert(cb_parse_header("POS 0", &req, &expect, err, sizeof(err)) == 1);
     assert(req.kind == CB_CMD_POS && req.pos_single == 1 && req.col == 0);
 
+    assert(cb_parse_header("SCENES", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_SCENES && expect == 0);
+
+    assert(cb_parse_header("LAUNCH 2", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_LAUNCH && req.row == 2 && req.launch_has_col == 0 && req.if_epoch == 0);
+    assert(cb_parse_header("LAUNCH 2 if_epoch=9", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_LAUNCH && req.row == 2 && req.launch_has_col == 0 && req.if_epoch == 9);
+    assert(cb_parse_header("LAUNCH 1 3", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_LAUNCH && req.row == 1 && req.col == 3 && req.launch_has_col == 1 && req.if_epoch == 0);
+    assert(cb_parse_header("LAUNCH 1 3 if_epoch=4", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_LAUNCH && req.row == 1 && req.col == 3 && req.launch_has_col == 1 && req.if_epoch == 4);
+
+    assert(cb_parse_header("STOP 0", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_STOP && req.col == 0 && req.if_epoch == 0);
+    assert(cb_parse_header("STOP 5 if_epoch=11", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_STOP && req.col == 5 && req.if_epoch == 11);
+
+    assert(cb_parse_header("STOP_ALL", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_STOP_ALL && req.if_epoch == 0);
+    assert(cb_parse_header("STOP_ALL if_epoch=6", &req, &expect, err, sizeof(err)) == 1);
+    assert(req.kind == CB_CMD_STOP_ALL && req.if_epoch == 6);
+
     /* Reject invalid inputs */
+    assert(cb_parse_header("SCENES 1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH -1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 128", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 1 -1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 1 128", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 1 2 3", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 1 2 if_epoch=abc", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("LAUNCH 1 2 if_epoch=3 extra", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP -1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP 128", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP 0 1", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP_ALL 0", &req, &expect, err, sizeof(err)) == 0);
+    assert(cb_parse_header("STOP_ALL if_epoch=bad", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("POS 128", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("POS -1", &req, &expect, err, sizeof(err)) == 0);
     assert(cb_parse_header("POS abc", &req, &expect, err, sizeof(err)) == 0);
@@ -83,6 +120,12 @@ static void test_format_responses(void) {
     assert(n > 0);
     assert(strstr(buf, "OK proto=2 fw=3.10.1.12 caps=native_clips_rw,tracks,epoch,set_len,pos epoch=3 rev=12 ready=1 cols=8 rows=4 sel_col=0 sel_row=1 seq_mode=0\n") != NULL);
 
+    resp.has_meta = 1;
+    resp.has_launch = 1;
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strstr(buf, "OK proto=2 fw=3.10.1.12 caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch epoch=3 rev=12 ready=1 cols=8 rows=4 sel_col=0 sel_row=1 seq_mode=0\n") != NULL);
+
     req.kind = CB_CMD_SET_LEN;
     memset(&resp, 0, sizeof(resp));
     resp.ok = 1;
@@ -102,6 +145,48 @@ static void test_format_responses(void) {
     assert(n > 0);
     assert(strstr(buf, "TRACK col=0 type=plugin name=\"Plugin 001\" plugin=\"TrackBoy\"\n") != NULL);
     assert(strstr(buf, "END count=1\n") != NULL);
+
+    resp.has_meta = 1;
+    resp.tracks[0].color = 0x00a8ffu;
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strcmp(buf, "TRACK col=0 type=plugin name=\"Plugin 001\" plugin=\"TrackBoy\" color=00a8ff\nEND count=1\n") == 0);
+
+    req.kind = CB_CMD_SCENES;
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    resp.has_meta = 1;
+    resp.scene_count = 2;
+    resp.scenes[0] = (CbSceneInfo){ .row = 0, .color = 0x000000u, .name = "Main" };
+    resp.scenes[1] = (CbSceneInfo){ .row = 1, .color = 0xff6600u, .name = "Intro" };
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf,
+        "SCENE row=0 name=\"Main\" color=000000\n"
+        "SCENE row=1 name=\"Intro\" color=ff6600\n"
+        "END count=2\n") == 0);
+
+    req.kind = CB_CMD_LAUNCH;
+    req.row = 2;
+    req.launch_has_col = 0;
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf, "OK row=2\n") == 0);
+
+    req.row = 1;
+    req.col = 3;
+    req.launch_has_col = 1;
+    cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf, "OK row=1 col=3\n") == 0);
+
+    req.kind = CB_CMD_STOP;
+    req.col = 3;
+    cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf, "OK col=3\n") == 0);
+
+    req.kind = CB_CMD_STOP_ALL;
+    cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(strcmp(buf, "OK\n") == 0);
 
     req.kind = CB_CMD_LIST;
     memset(&resp, 0, sizeof(resp));
