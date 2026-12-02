@@ -141,3 +141,40 @@ Using the already-extracted `/usr/bin/MPC` binaries kept outside git (`~/mpc-fw/
 - **Offline mapping (Gen 1 + Gen 2):** 0.5–1.5 days if a UI-safe `MpcClipLanes` / `Transport` accessor exists.
 - **Bridge protocol, tests, CLI, and Gen 1 hardware verification:** 1 day.
 - **Audio-thread seqlock fallback (only if Tier 1/2 fail):** +2–3 days plus extra ARM32/AArch64 concurrency testing.
+
+---
+
+## Step 1 Offline Mapping Results (`gen2-3.10.1.12`, AArch64)
+
+Verified statically against `MPC-gen2` (`Build ID 8b28179d89277a5f73c30be90740766e6166b837`). No firmware bytes are included here — only mapped RVAs, offsets, and thread-ownership notes.
+
+### Object graph reachable from existing `MpcClipLanes*` (`lanes`)
+
+All objects below are reachable from `lanes` (`rva_lanes_vptr = 0x07b5d298`) with **zero new hooks**:
+
+| Field / Function | Gen 2 RVA / Offset | Type / Meaning |
+|---|---|---|
+| `off_lanes_sequencer` | `lanes + 0x348` | `Sequencer*` (`rva_sequencer_vptr = 0x07c6c698`) |
+| `off_seq_clip_players` | `seq + 0x788` | `ClipPlayers*` (`rva_clip_players_vptr = 0x07b78220`) |
+| `off_seq_transport` | `seq + 0x798` | Transport / engine object (`+0x148`: `double` live effective BPM; `+0x430`: `uint32_t` transport state: `0` = stopped, `1` = playing, `2` = recording/overdub) |
+| `off_seq_clock` | `seq + 0x7a0` | Clock object (`+0x130`: `int64_t` live sequence tick at 960 PPQ) |
+| `off_seq_timesig` | `seq + 0x5c0` | Current `TimeSignature*` (`+0xe0`: `int32_t` `ts_num` beats/bar; `+0xe4`: `int32_t` `ticks_per_beat`, so `ts_den = 3840 / ticks_per_beat`) |
+| `rva_seq_get_now_tick` | `0x02479140` | `int64_t(Sequencer*)` — reads `[[seq + 0x7a0] + 0x130]`, adding `[seq + 0x678]` when `[seq + 0x420] != 0` |
+| `rva_cp_get_clip_tick` | `0x0245e3a0` | `int64_t(ClipPlayers*, Track*, uint32_t row)` — returns exact clip-relative tick (960 PPQ) for both Main (`row=0`, `main_cursor` at `ClipPlayer+0x218 -> +0xb8`) and Clip Matrix (`row>=1`, `clip_cursor` at `ClipPlayer+0x210 -> +0xb8`), or inactive slot tick (`slots[row] + 0xb8`) |
+| `rva_cp_get_clip_progress` | `0x0245e320` | `float(ClipPlayers*, Track*, uint32_t row)` — normalized `0.0..1.0` progress via `0x02465120` (also shows cursor layout: `+0x88` `bool isPlaying`, `+0xb8` `int64_t tick`, `+0x128` `int64_t clipLen`, `+0x130` `int64_t loopStart`, `+0x188` `int64_t loopEnd`, `+0x1e0` `bool loopEnabled`) |
+| `rva_cp_is_clip_playing` | `0x0245e1b0` | `bool(ClipPlayers*, Track*, uint32_t row)` — checks `row == active_row` (`+0xa0`) and `[cursor + 0x88]` |
+
+### Critical threading finding
+
+Every caller of `ClipPlayers::getClipTick` (`0x0245e3a0`) and `ClipPlayers::getClipProgress` (`0x0245e320`) in `/usr/bin/MPC` — including `MpcClipLanes` (`0x0165ec84`) and `NowPosition` (`0x0246f57c`) — dispatches a short task onto MPC's **Sequencer/Audio queue** (`ThreadQueues + 0x1e0`, enqueued via `0x030b6240`), reads the tick/progress there, and posts the result back to the UI queue (`ThreadQueues + 0x08`).
+
+Reason: `ClipPlayers` holds two `std::list<ClipPlayer>` (`+0x140`, `+0x158`) owned by the Sequencer/Audio thread (mutated on track add/delete and project switch), and 64-bit ticks (`+0xb8`, `+0x130`) are written on that thread (which would also tear on 32-bit ARM32 Gen 1 if read unsynchronized).
+
+**Recommended zero-new-hook execution design for Step 2:**
+- From `execute_on_ui_thread()`, enqueue a tiny, bounded, lock-free sampler onto `ThreadQueues + 0x1e0` (MPC's own Sequencer queue — **0 new hooks**), which calls `rva_seq_get_now_tick` + `rva_cp_get_clip_tick` for the requested track(s) and writes a flat `CbPosSnapshot` struct before setting an atomic `done` flag.
+- Verify on hardware that enqueueing from the UI thread never stalls during playback or stop, and measure round-trip latency.
+
+### Gen 1 (`3.10.1.12` armhf) remaining offline step
+
+Only `~/mpc-fw/MPC-gen2` was present locally. Once a local copy of Gen 1 `/usr/bin/MPC` is available (outside git), mirror the exact same 9 offsets/RVAs above into `gen1-3.10.1.12` in `src/profiles.c`.
+
