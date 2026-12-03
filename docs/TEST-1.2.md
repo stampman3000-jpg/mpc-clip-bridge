@@ -70,10 +70,13 @@ $CTL stop -1            # Expect: ERR usage: STOP <col> [if_epoch=<u32>]
 # Empty slot and empty row (adjust row/col to match an empty slot in your project)
 $CTL launch 3 1         # Expect: ERR no_clip_at_slot
 $CTL launch 4           # Expect: ERR no_clip_at_slot
-```
 
-- Optional epoch guard check (via `socat` or `nc -U /run/mpc-ext.sock`):
-  - Send `LAUNCH 1 if_epoch=999` -> expect `ERR epoch_mismatch`.
+# Epoch guard checks (stale epoch must be rejected without launching or stopping)
+$CTL launch 1 if_epoch=999      # Expect: ERR epoch_mismatch
+$CTL launch 1 0 if_epoch=999    # Expect: ERR epoch_mismatch
+$CTL stop 0 if_epoch=999        # Expect: ERR epoch_mismatch
+$CTL stop-all if_epoch=999      # Expect: ERR epoch_mismatch
+```
 
 ## 5. Regression check (`POS` + existing commands)
 

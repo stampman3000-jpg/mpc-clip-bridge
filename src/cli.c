@@ -7,9 +7,9 @@
  *   mpc-clip-ctl scenes
  *   mpc-clip-ctl list
  *   mpc-clip-ctl pos [col]
- *   mpc-clip-ctl launch <row> [col]
- *   mpc-clip-ctl stop <col>
- *   mpc-clip-ctl stop-all
+ *   mpc-clip-ctl launch <row> [col] [if_epoch=<u32>]
+ *   mpc-clip-ctl stop <col> [if_epoch=<u32>]
+ *   mpc-clip-ctl stop-all [if_epoch=<u32>]
  *   mpc-clip-ctl read <col> <row>
  *   mpc-clip-ctl write <col> <row> <note> <tick> <vel> <len> [prob]
  *   mpc-clip-ctl delete <col> <row> <note|-1> <tick_start> <tick_end>
@@ -143,11 +143,20 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "launch") == 0 && argc == 4) {
         snprintf(cmd, sizeof(cmd), "LAUNCH %s %s\n", argv[2], argv[3]);
         rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "launch") == 0 && argc == 5) {
+        snprintf(cmd, sizeof(cmd), "LAUNCH %s %s %s\n", argv[2], argv[3], argv[4]);
+        rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "stop") == 0 && argc == 3) {
         snprintf(cmd, sizeof(cmd), "STOP %s\n", argv[2]);
         rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "stop") == 0 && argc == 4) {
+        snprintf(cmd, sizeof(cmd), "STOP %s %s\n", argv[2], argv[3]);
+        rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "stop-all") == 0 && argc == 2) {
         rc = send_cmd(fd, "STOP_ALL\n", 0);
+    } else if (strcmp(argv[1], "stop-all") == 0 && argc == 3) {
+        snprintf(cmd, sizeof(cmd), "STOP_ALL %s\n", argv[2]);
+        rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "read") == 0 && argc == 4) {
         snprintf(cmd, sizeof(cmd), "READ %s %s\n", argv[2], argv[3]);
         rc = send_cmd(fd, cmd, 1);

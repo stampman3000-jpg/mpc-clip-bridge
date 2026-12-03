@@ -269,7 +269,7 @@ Success: `OK row=<r> col=<c>`.
 
 ### `STOP <col> [if_epoch=<u32>]`
 
-Stops the active clip on track `col` via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopTrack`).
+Stops the active Clip Matrix clip on track `col` via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopTrack` with `row=0`).
 
 ```
 STOP <col> [if_epoch=<u32>]
@@ -278,16 +278,19 @@ STOP <col> [if_epoch=<u32>]
 Success: `OK col=<c>`.
 
 - Validates `col < cols` (`ERR clip_out_of_range`) and track validity (`ERR invalid_track`).
+- Matches MPC's native Clip Matrix behaviour: stopping a Clip Matrix clip (`row >= 1`) returns that track to its `row=0` (Arrange / Main sequence) clip rather than muting the track or stopping global transport.
 
 ### `STOP_ALL [if_epoch=<u32>]`
 
-Stops all playing clips via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopAll`).
+Stops all playing Clip Matrix clips via `MpcClipLanes`'s UI-thread wrapper (`ClipPlayers::stopAll`).
 
 ```
 STOP_ALL [if_epoch=<u32>]
 ```
 
 Success: `OK`.
+
+- Matches MPC's native Clip Matrix Stop All behaviour: returns all columns to their `row=0` (Arrange / Main sequence) clips while leaving global transport running (`playing=1`).
 
 ## Errors
 
