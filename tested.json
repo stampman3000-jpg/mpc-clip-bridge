@@ -14,5 +14,13 @@
     "firmware": "3.10.1.12",
     "date": "2026-12-01",
     "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.0.1-mpc-armv7.zip sha256 ed96183f0a2fbab686ba8479b2313fe4aa976d911de0c3fa85c1fa5115b5d128 (mpc_clip_bridge.so md5 1307672f8d392192d61c52738123c305). Tested by Stampman3000: install and TrackBoy native clip read/write working, including LIST independent Main track loop lengths. Not tested on aarch64/Gen2."
+  },
+  {
+    "id": "clip-bridge",
+    "version": "1.3.0",
+    "device": "MPC One",
+    "firmware": "3.10.1.12",
+    "date": "2026-12-03",
+    "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.3.0-mpc-armv7.zip sha256 baf740129519aa1bb6113da5bd9c5b5d6d18f3cdc50bba8012ba18a77cceb411 (mpc_clip_bridge.so md5 e622c41f42e35a91ac8b368f38109a7a). Tested by Stampman3000 with a build of the same source commit (24155f7): FOCUS gates TrackBoy's native USB keyboard (no notes while typing in naming screens) and PLAY_TOGGLE drives spacebar play/stop. Not tested on aarch64/Gen2."
   }
 ]

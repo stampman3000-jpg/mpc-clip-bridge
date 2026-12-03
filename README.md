@@ -2,7 +2,7 @@
 
 `mpc-clip-bridge` is an opt-in `LD_PRELOAD` addin that gives MPC plugins a socket API (`/run/mpc-ext.sock`) to the MPC app's clips.
 
-It exposes native multi-track clip read, surgical write, track metadata, and loop-length control without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
+It exposes native multi-track clip read, surgical write, track metadata, loop-length control, clip launch, UI focus state, and play/stop without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
 
 > **WARNING — EXPERIMENTAL / USE AT YOUR OWN RISK.** This is an unofficial addin for **MPC OS `3.10.1.12`**. It hooks internal functions inside `/usr/bin/MPC` via Developer Mode SSH. **Back up your projects and SD card** before installing. Not affiliated with or supported by Akai Professional / inMusic.
 
@@ -40,6 +40,16 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
+## 1.3.0 — 3 Dec 2026
+
+- Added read-only UI focus state (`focus` cap): `FOCUS` returns the MPC's current screen/mode ID, the number of open modal windows (popups, file dialogs, naming keyboards), the current track column, its name, and its plugin name. Built for TrackBoy's native USB keyboard support, so a plugin can act on keys only while its own editor is on screen and no popup is open.
+- Added global transport play/stop (`transport` cap): `PLAY_TOGGLE` starts the sequencer when stopped and stops it when playing, through the MPC's own `Sequencer::play` / `Sequencer::stop` + `Playback::stop`. TrackBoy's USB keyboard support maps the spacebar to it.
+- Zero new hooks. Both commands run on the UI thread through the existing dispatch path, so the 3-hook safety envelope is unchanged.
+- `HELLO` now advertises `,focus,transport` in `caps=` on `gen1-3.10.1.12` and `gen2-3.10.1.12`.
+- `mpc-clip-ctl` now supports `focus` and `play-toggle`.
+- Gen 1 (`armv7`) is verified live on an MPC One running firmware 3.10.1.12 (TrackBoy's USB keyboard focus gate and spacebar play/stop). Gen 2 (`aarch64`) focus and transport offsets come from static analysis only and are not yet tested on hardware.
+- Ships as a new release beside 1.2.0.
+
 ## 1.2.0 — 3 Dec 2026
 
 - Added read-only track & scene metadata (`meta` cap): `TRACKS` now includes trailing `color=<rrggbb>`, and `SCENES` returns `SCENE row=<r> name="..." color=<rrggbb>` for each scene row.
@@ -67,11 +77,12 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 
 ## Protocol
 
-The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch` on the shipped `3.10.1.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped `3.10.1.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 - `TRACKS` reports each track's `col`, `type`, `name`, `plugin`, and (with `meta`) `color=<rrggbb>`. `SCENES` reports each scene row's `row`, `name`, and `color=<rrggbb>`.
 - `LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
 - `LAUNCH <row> [col]`, `STOP <col>`, and `STOP_ALL` (with `launch`) trigger native quantised scene/clip launches and stops via `MpcClipLanes`, rejecting out-of-range or empty slots cleanly.
+- `FOCUS` (with `focus`) reports the current screen/mode ID, open modal count, and current track/plugin. `PLAY_TOGGLE` (with `transport`) toggles global play/stop.
 
 The MPC Live III report observed `LIST` state `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
 

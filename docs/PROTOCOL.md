@@ -49,11 +49,11 @@ HELLO
 Success:
 
 ```
-OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos][,meta][,launch] epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
+OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos][,meta][,launch][,focus][,transport] epoch=<u32> rev=<u32> ready=<0|1> cols=<N> rows=<M> sel_col=<c> sel_row=<r> seq_mode=<0|1>
 ```
 
 - `fw` is the profile's firmware string (for the shipped profiles, `3.10.1.12`), or `unknown` if no profile is bound.
-- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch` on profiles with verified playhead, metadata, and launch coordinates (each optional cap is omitted on profiles that do not define its offsets/RVAs).
+- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on profiles with verified playhead, metadata, launch, UI focus, and transport coordinates (each optional cap is omitted on profiles that do not define its offsets/RVAs).
 - `ready` is `1` only when the live clip-lanes context could be resolved on the UI thread. If the addin is loaded but no project root is available yet, `HELLO` still succeeds with `ready=0`, `sel_col=-1`, `sel_row=-1`, and `epoch`/`rev`/`cols`/`rows` at `0`.
 - `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project.
 - `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can poll `HELLO` and skip `TRACKS` / `LIST` / `READ` while `(epoch, rev)` is unchanged.
@@ -292,6 +292,42 @@ Success: `OK`.
 
 - Matches MPC's native Clip Matrix Stop All behaviour: returns all columns to their `row=0` (Arrange / Main sequence) clips while leaving global transport running (`playing=1`).
 
+### `FOCUS`
+
+Read-only snapshot of what the MPC UI is showing, taken on the UI thread. Added in 1.3.0 (cap `focus`).
+
+```
+FOCUS
+```
+
+Success:
+
+```
+OK mode=0x<hex> modal=<N> col=<c> track="<name>" plugin="<name>" epoch=<u32>
+```
+
+- `mode` is the MPC's current screen/mode ID from its `EngineMode` manager (for example `0x2081` while a plugin's edit screen is open on Gen 1 3.10.1.12). Treat it as an opaque ID: compare it with a value your plugin observed while its own UI was visible. `0` if the mode manager could not be validated.
+- `modal` is the number of open modal components (popups, alert windows, file dialogs, naming keyboards). `0` means nothing modal is open.
+- `col` is the current track's column, or `-1` if it could not be matched. `track` is that track's name. `plugin` is its plugin program name for plugin tracks, otherwise empty.
+- `epoch` is the live project epoch, as in `HELLO`.
+- Intended use: a plugin reading a USB keyboard only acts on keys while `mode` matches its own edit screen, `modal=0`, and `plugin` is itself, so typing in MPC naming screens and dialogs never reaches the plugin.
+- Returns `ERR focus_unavailable` if the active profile does not advertise `focus`.
+- Gen 1 (`gen1-3.10.1.12`) is hardware-verified on an MPC One. Gen 2 (`gen2-3.10.1.12`) offsets come from static analysis and are untested on hardware.
+
+### `PLAY_TOGGLE`
+
+Toggles global transport. Added in 1.3.0 (cap `transport`). Non-undoable transport action.
+
+```
+PLAY_TOGGLE
+```
+
+Success: `OK playing=<0|1>` (the state requested by this call).
+
+- If the sequencer is playing, calls the MPC's own `Sequencer::stop` then `Playback::stop`. Otherwise it calls `Sequencer::play`.
+- Returns `ERR invalid_sequencer` / `ERR invalid_playback` if the sequencer or playback object cannot be validated, and `ERR transport_unavailable` if the active profile does not advertise `transport`.
+- Gen 1 is hardware-verified on an MPC One. Gen 2 is static analysis only and untested on hardware.
+
 ## Errors
 
 Every failure is a single line:
@@ -318,6 +354,8 @@ Parser / framing messages (from `src/proto.c`, or a bad note line in a batch):
 - `usage: LAUNCH <row> [col] [if_epoch=<u32>]`
 - `usage: STOP <col> [if_epoch=<u32>]`
 - `usage: STOP_ALL [if_epoch=<u32>]`
+- `usage: FOCUS`
+- `usage: PLAY_TOGGLE`
 
 Runtime messages (from `src/bridge.c`):
 
@@ -332,6 +370,9 @@ Runtime messages (from `src/bridge.c`):
 - `pos_unavailable` — active profile does not support `POS`
 - `meta_unavailable` — active profile does not support `SCENES` / metadata
 - `launch_unavailable` — active profile does not support `LAUNCH` / `STOP` / `STOP_ALL`
+- `focus_unavailable` — active profile does not support `FOCUS`
+- `transport_unavailable` — active profile does not support `PLAY_TOGGLE`
+- `invalid_sequencer` / `invalid_playback` — `PLAY_TOGGLE` could not validate the sequencer or playback object
 - `unsupported_cmd` — reached the UI handler with an unexpected command kind
 - `ui_thread_timeout` — the UI thread did not accept the request within 2 seconds
 
@@ -350,4 +391,4 @@ Runtime messages (from `src/bridge.c`):
 
 ## `mpc-clip-ctl`
 
-The CLI talks to `/run/mpc-ext.sock` (or `MPC_EXT_SOCK`) and supports: `hello`, `tracks`, `scenes`, `list`, `pos [col]`, `launch <row> [col]`, `stop <col>`, `stop-all`, `read`, `write`, `delete`, `clear`, `set-len`, and `demo-2track` (writes a 22-note drum pattern to column 0 and an 8-note bass line to column 1, then reads both back). It does not expose `REPLACE` or `WRITE_BATCH` as subcommands, though `demo-2track` sends `WRITE_BATCH` directly.
+The CLI talks to `/run/mpc-ext.sock` (or `MPC_EXT_SOCK`) and supports: `hello`, `tracks`, `scenes`, `list`, `pos [col]`, `launch <row> [col]`, `stop <col>`, `stop-all`, `focus`, `play-toggle`, `read`, `write`, `delete`, `clear`, `set-len`, and `demo-2track` (writes a 22-note drum pattern to column 0 and an 8-note bass line to column 1, then reads both back). It does not expose `REPLACE` or `WRITE_BATCH` as subcommands, though `demo-2track` sends `WRITE_BATCH` directly.
