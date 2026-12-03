@@ -293,6 +293,15 @@ int cb_parse_header(const char *line, CbRequest *req, uint32_t *expect_lines,
         set_err(err, err_cap, "usage: STOP_ALL [if_epoch=<u32>]");
         return 0;
     }
+    if (strcmp(verb, "FOCUS") == 0) {
+        char extra[8] = {0};
+        if (sscanf(line, " %*s %7s", extra) == 1) {
+            set_err(err, err_cap, "usage: FOCUS");
+            return 0;
+        }
+        req->kind = CB_CMD_FOCUS;
+        return 1;
+    }
 
     set_err(err, err_cap, "unknown command");
     return 0;
@@ -318,11 +327,12 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
     switch (req->kind) {
         case CB_CMD_HELLO:
             return appendf(buf, cap, 0,
-                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len%s%s%s epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
+                "OK proto=%u fw=%s caps=native_clips_rw,tracks,epoch,set_len%s%s%s%s epoch=%u rev=%u ready=%d cols=%u rows=%u sel_col=%d sel_row=%d seq_mode=%d\n",
                 MPC_EXT_PROTO_VER, fw_ver ? fw_ver : "unknown",
                 resp->has_pos ? ",pos" : "",
                 resp->has_meta ? ",meta" : "",
                 resp->has_launch ? ",launch" : "",
+                resp->has_focus ? ",focus" : "",
                 resp->epoch, resp->rev,
                 resp->ready, resp->cols, resp->rows,
                 resp->sel_col, resp->sel_row, resp->seq_mode);
@@ -382,6 +392,11 @@ size_t cb_format_response(const CbRequest *req, const CbResponse *resp,
             return appendf(buf, cap, 0, "OK col=%u\n", req->col);
         case CB_CMD_STOP_ALL:
             return appendf(buf, cap, 0, "OK\n");
+        case CB_CMD_FOCUS:
+            return appendf(buf, cap, 0,
+                "OK mode=0x%x modal=%d col=%d track=\"%s\" plugin=\"%s\" epoch=%u\n",
+                resp->focus_mode, resp->focus_modal, resp->focus_col,
+                resp->focus_track, resp->focus_plugin, resp->epoch);
         case CB_CMD_POS:
             if (req->pos_single) {
                 const CbClipPos *p = &resp->pos_clips[0];

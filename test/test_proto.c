@@ -261,6 +261,27 @@ static void test_format_responses(void) {
         "CLIP col=1 row=2 state=4 tick=240 len=1920\n"
         "END count=2\n") == 0);
 
+    /* FOCUS */
+    {
+        uint32_t expect = 99;
+        char err[64] = {0};
+        assert(cb_parse_header("FOCUS extra", &req, &expect, err, sizeof(err)) == 0);
+        assert(cb_parse_header("FOCUS", &req, &expect, err, sizeof(err)) == 1);
+        assert(req.kind == CB_CMD_FOCUS && expect == 0);
+    }
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    resp.focus_mode = 0x2084u;
+    resp.focus_modal = 0;
+    resp.focus_col = 2;
+    snprintf(resp.focus_track, sizeof(resp.focus_track), "Track 3");
+    snprintf(resp.focus_plugin, sizeof(resp.focus_plugin), "TrackBoy");
+    resp.epoch = 5;
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0);
+    assert(strcmp(buf,
+        "OK mode=0x2084 modal=0 col=2 track=\"Track 3\" plugin=\"TrackBoy\" epoch=5\n") == 0);
+
     resp.ok = 0;
     snprintf(resp.err, sizeof(resp.err), "no_clip_at_slot");
     cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));

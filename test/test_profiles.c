@@ -134,6 +134,7 @@ static void test_all_profiles_sanity(void) {
         assert(cb_profile_has_pos(p) == 1);
         assert(cb_profile_has_meta(p) == 1);
         assert(cb_profile_has_launch(p) == 1);
+        assert(cb_profile_has_focus(p) == 1);
         assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
         assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
         assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));

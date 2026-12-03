@@ -175,6 +175,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "set-len") == 0 && argc == 5) {
         snprintf(cmd, sizeof(cmd), "SET_LEN %s %s %s\n", argv[2], argv[3], argv[4]);
         rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "focus") == 0 && argc == 2) {
+        rc = send_cmd(fd, "FOCUS\n", 0);
     } else if (strcmp(argv[1], "demo-2track") == 0) {
         unsigned row = (argc >= 3) ? (unsigned)strtoul(argv[2], NULL, 10) : 0u;
         rc = run_demo_2track(fd, row);

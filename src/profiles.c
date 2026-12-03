@@ -148,7 +148,14 @@ static const CbProfile CB_PROFILES[] = {
         .rva_lanes_launch_clip      = 0x01026f8cu,
         .rva_lanes_launch_row       = 0x01025d78u,
         .rva_lanes_stop_track       = 0x01026190u,
-        .rva_lanes_stop_all         = 0x010263c4u
+        .rva_lanes_stop_all         = 0x010263c4u,
+
+        .off_root_engine_mode       = 0x118u,
+        .rva_engine_mode_vptr       = 0x06df29a4u,
+        .off_engine_mode_current    = 0x040u,
+        .rva_modal_mgr_ptr          = 0x07089228u,
+        .rva_modal_mgr_vptr         = 0x06de54a4u,
+        .off_modal_mgr_count        = 0x014u
     },
 
     /* ----------------------------------------------------------------------
@@ -293,7 +300,14 @@ static const CbProfile CB_PROFILES[] = {
         .rva_lanes_launch_clip      = 0x0165b5e8u,
         .rva_lanes_launch_row       = 0x0165a560u,
         .rva_lanes_stop_track       = 0x0165a8c8u,
-        .rva_lanes_stop_all         = 0x0165ab00u
+        .rva_lanes_stop_all         = 0x0165ab00u,
+
+        .off_root_engine_mode       = 0x210u,
+        .rva_engine_mode_vptr       = 0x07b69a38u,
+        .off_engine_mode_current    = 0x080u,
+        .rva_modal_mgr_ptr          = 0x07ff8ab0u,
+        .rva_modal_mgr_vptr         = 0x07b49c90u,
+        .off_modal_mgr_count        = 0x024u
     }
 };
 

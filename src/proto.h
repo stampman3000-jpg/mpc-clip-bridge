@@ -31,7 +31,8 @@ typedef enum {
     CB_CMD_SCENES,
     CB_CMD_LAUNCH,
     CB_CMD_STOP,
-    CB_CMD_STOP_ALL
+    CB_CMD_STOP_ALL,
+    CB_CMD_FOCUS
 } CbCmdKind;
 
 typedef struct {
@@ -98,6 +99,7 @@ typedef struct {
     int        has_pos;
     int        has_meta;
     int        has_launch;
+    int        has_focus;
     uint32_t   epoch;
     uint32_t   rev;
     uint32_t   cols;
@@ -132,6 +134,12 @@ typedef struct {
     uint64_t   ts_us;
     uint32_t   pos_count;
     CbClipPos  pos_clips[CB_MAX_TRACKS];
+    /* FOCUS */
+    uint32_t   focus_mode;
+    int32_t    focus_modal;
+    int32_t    focus_col;
+    char       focus_track[64];
+    char       focus_plugin[64];
 } CbResponse;
 
 /* Parse a command header line. For WRITE_BATCH, returns expected note lines

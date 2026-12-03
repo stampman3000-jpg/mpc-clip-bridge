@@ -593,6 +593,7 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         resp->has_pos = cb_profile_has_pos(g_prof);
         resp->has_meta = cb_profile_has_meta(g_prof);
         resp->has_launch = cb_profile_has_launch(g_prof);
+        resp->has_focus = cb_profile_has_focus(g_prof);
         resp->cols = cols;
         resp->rows = rows;
         resp->sel_col = -1;
@@ -623,6 +624,49 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         g_epoch++;
         if (g_epoch == 0) g_epoch = 1;
         g_rev++;
+    }
+
+    if (req->kind == CB_CMD_FOCUS) {
+        if (!cb_profile_has_focus(g_prof)) {
+            resp_fail(resp, "focus_unavailable");
+            return;
+        }
+        resp->focus_col = -1;
+        resp->epoch = g_epoch;
+        uintptr_t root = atomic_load_explicit(&g_root, memory_order_acquire);
+        if (ptr_ok(root)) {
+            uintptr_t em = rd_ptr(root + g_prof->off_root_engine_mode);
+            if (has_vptr(em, g_prof->rva_engine_mode_vptr)) {
+                resp->focus_mode = rd32(em + g_prof->off_engine_mode_current);
+            }
+        }
+        uintptr_t modal_slot = g_bias + (uintptr_t)g_prof->rva_modal_mgr_ptr;
+        if (ptr_ok(modal_slot)) {
+            uintptr_t mgr = rd_ptr(modal_slot);
+            if (has_vptr(mgr, g_prof->rva_modal_mgr_vptr)) {
+                int32_t cnt = (int32_t)rd32(mgr + g_prof->off_modal_mgr_count);
+                resp->focus_modal = cnt > 0 ? cnt : 0;
+            }
+        }
+        uintptr_t cur_trk = rd_ptr(project + g_prof->off_project_cur_track);
+        if (has_vptr(cur_trk, g_prof->rva_track_vptr)) {
+            for (uint32_t c = 0; c < cols && c < CB_MAX_TRACKS; c++) {
+                if (clip_track(lanes, c) == cur_trk) {
+                    resp->focus_col = (int32_t)c;
+                    break;
+                }
+            }
+            read_juce_str(cur_trk + g_prof->off_track_name,
+                          resp->focus_track, sizeof(resp->focus_track));
+            uintptr_t prog = 0;
+            const char *tname = track_type_name(cur_trk, &prog);
+            if (strcmp(tname, "plugin") == 0 && ptr_ok(prog)) {
+                read_juce_str(prog + g_prof->off_pluginprog_name,
+                              resp->focus_plugin, sizeof(resp->focus_plugin));
+            }
+        }
+        resp->ok = 1;
+        return;
     }
 
     if (req->kind == CB_CMD_TRACKS) {
@@ -1155,6 +1199,7 @@ static int dispatch_to_ui(const CbRequest *req, CbResponse *out_resp) {
             out_resp->has_pos = cb_profile_has_pos(g_prof);
             out_resp->has_meta = cb_profile_has_meta(g_prof);
             out_resp->has_launch = cb_profile_has_launch(g_prof);
+            out_resp->has_focus = cb_profile_has_focus(g_prof);
             out_resp->sel_col = -1;
             out_resp->sel_row = -1;
             return 1;

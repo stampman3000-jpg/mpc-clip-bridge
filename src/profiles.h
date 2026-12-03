@@ -157,6 +157,14 @@ typedef struct {
     uint32_t    rva_lanes_launch_row;
     uint32_t    rva_lanes_stop_track;
     uint32_t    rva_lanes_stop_all;
+
+    /* UI focus state (optional: 0 = unavailable -> ERR focus_unavailable) */
+    uint32_t    off_root_engine_mode;
+    uint32_t    rva_engine_mode_vptr;
+    uint32_t    off_engine_mode_current;
+    uint32_t    rva_modal_mgr_ptr;
+    uint32_t    rva_modal_mgr_vptr;
+    uint32_t    off_modal_mgr_count;
 } CbProfile;
 
 /* Returns 1 if the profile has verified playhead/transport coordinates. */
@@ -191,6 +199,17 @@ static inline int cb_profile_has_launch(const CbProfile *prof) {
            prof->rva_lanes_launch_row != 0u &&
            prof->rva_lanes_stop_track != 0u &&
            prof->rva_lanes_stop_all != 0u;
+}
+
+/* Returns 1 if the profile has verified UI focus / modal coordinates. */
+static inline int cb_profile_has_focus(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->off_root_engine_mode != 0u &&
+           prof->rva_engine_mode_vptr != 0u &&
+           prof->off_engine_mode_current != 0u &&
+           prof->rva_modal_mgr_ptr != 0u &&
+           prof->rva_modal_mgr_vptr != 0u &&
+           prof->off_modal_mgr_count != 0u;
 }
 
 /* Look up a profile matching both CPU architecture and exact 20-byte Build ID.
