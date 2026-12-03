@@ -158,6 +158,7 @@ static const CbProfile CB_PROFILES[] = {
         .off_modal_mgr_count        = 0x014u,
 
         .rva_seq_play               = 0x0200b86cu,
+        .rva_seq_stop               = 0x0200954cu,
         .rva_playback_stop          = 0x02023858u
     },
 
@@ -313,6 +314,7 @@ static const CbProfile CB_PROFILES[] = {
         .off_modal_mgr_count        = 0x024u,
 
         .rva_seq_play               = 0x02489744u,
+        .rva_seq_stop               = 0x02487840u,
         .rva_playback_stop          = 0x0249ef00u
     }
 };

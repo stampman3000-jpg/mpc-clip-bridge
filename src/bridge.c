@@ -685,9 +685,12 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
             resp_fail(resp, "invalid_playback");
             return;
         }
+        uintptr_t clk = rd_ptr(seq + g_prof->off_seq_clock);
         uintptr_t tr = rd_ptr(pb + g_prof->off_playback_transport);
-        int playing = ptr_ok(tr) ? (*(const uint8_t *)(tr + g_prof->off_transport_playing) != 0) : 0;
+        int playing = (ptr_ok(clk) && *(const uint8_t *)(clk + g_prof->off_transport_playing) != 0) ||
+                      (ptr_ok(tr) && *(const uint8_t *)(tr + g_prof->off_transport_playing) != 0);
         if (playing) {
+            NATIVE_FN(g_prof->rva_seq_stop, void (*)(uintptr_t, int, int))(seq, 0, 0);
             NATIVE_FN(g_prof->rva_playback_stop, void (*)(uintptr_t, int))(pb, 0);
             resp->playing = 0;
         } else {

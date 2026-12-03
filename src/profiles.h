@@ -168,6 +168,7 @@ typedef struct {
 
     /* Global transport play/stop (optional: 0 = unavailable -> ERR transport_unavailable) */
     uint32_t    rva_seq_play;
+    uint32_t    rva_seq_stop;
     uint32_t    rva_playback_stop;
 } CbProfile;
 
@@ -222,9 +223,11 @@ static inline int cb_profile_has_transport(const CbProfile *prof) {
            prof->rva_sequencer_vptr != 0u &&
            prof->off_lanes_sequencer != 0u &&
            prof->off_seq_playback != 0u &&
+           prof->off_seq_clock != 0u &&
            prof->off_playback_transport != 0u &&
            prof->off_transport_playing != 0u &&
            prof->rva_seq_play != 0u &&
+           prof->rva_seq_stop != 0u &&
            prof->rva_playback_stop != 0u;
 }
 
