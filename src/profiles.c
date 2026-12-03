@@ -155,7 +155,10 @@ static const CbProfile CB_PROFILES[] = {
         .off_engine_mode_current    = 0x040u,
         .rva_modal_mgr_ptr          = 0x07089228u,
         .rva_modal_mgr_vptr         = 0x06de54a4u,
-        .off_modal_mgr_count        = 0x014u
+        .off_modal_mgr_count        = 0x014u,
+
+        .rva_seq_play               = 0x0200b86cu,
+        .rva_playback_stop          = 0x02023858u
     },
 
     /* ----------------------------------------------------------------------
@@ -307,7 +310,10 @@ static const CbProfile CB_PROFILES[] = {
         .off_engine_mode_current    = 0x080u,
         .rva_modal_mgr_ptr          = 0x07ff8ab0u,
         .rva_modal_mgr_vptr         = 0x07b49c90u,
-        .off_modal_mgr_count        = 0x024u
+        .off_modal_mgr_count        = 0x024u,
+
+        .rva_seq_play               = 0x02489744u,
+        .rva_playback_stop          = 0x0249ef00u
     }
 };
 

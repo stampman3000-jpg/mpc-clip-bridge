@@ -282,6 +282,20 @@ static void test_format_responses(void) {
     assert(strcmp(buf,
         "OK mode=0x2084 modal=0 col=2 track=\"Track 3\" plugin=\"TrackBoy\" epoch=5\n") == 0);
 
+    /* PLAY_TOGGLE */
+    {
+        uint32_t expect = 99;
+        char err[64] = {0};
+        assert(cb_parse_header("PLAY_TOGGLE extra", &req, &expect, err, sizeof(err)) == 0);
+        assert(cb_parse_header("PLAY_TOGGLE", &req, &expect, err, sizeof(err)) == 1);
+        assert(req.kind == CB_CMD_PLAY_TOGGLE && expect == 0);
+    }
+    memset(&resp, 0, sizeof(resp));
+    resp.ok = 1;
+    resp.playing = 1;
+    n = cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));
+    assert(n > 0 && strcmp(buf, "OK playing=1\n") == 0);
+
     resp.ok = 0;
     snprintf(resp.err, sizeof(resp.err), "no_clip_at_slot");
     cb_format_response(&req, &resp, "3.10.1.12", buf, sizeof(buf));

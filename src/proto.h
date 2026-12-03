@@ -32,7 +32,8 @@ typedef enum {
     CB_CMD_LAUNCH,
     CB_CMD_STOP,
     CB_CMD_STOP_ALL,
-    CB_CMD_FOCUS
+    CB_CMD_FOCUS,
+    CB_CMD_PLAY_TOGGLE
 } CbCmdKind;
 
 typedef struct {
@@ -100,6 +101,7 @@ typedef struct {
     int        has_meta;
     int        has_launch;
     int        has_focus;
+    int        has_transport;
     uint32_t   epoch;
     uint32_t   rev;
     uint32_t   cols;

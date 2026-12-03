@@ -177,6 +177,8 @@ int main(int argc, char **argv) {
         rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "focus") == 0 && argc == 2) {
         rc = send_cmd(fd, "FOCUS\n", 0);
+    } else if (strcmp(argv[1], "play-toggle") == 0 && argc == 2) {
+        rc = send_cmd(fd, "PLAY_TOGGLE\n", 0);
     } else if (strcmp(argv[1], "demo-2track") == 0) {
         unsigned row = (argc >= 3) ? (unsigned)strtoul(argv[2], NULL, 10) : 0u;
         rc = run_demo_2track(fd, row);

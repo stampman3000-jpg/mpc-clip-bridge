@@ -165,6 +165,10 @@ typedef struct {
     uint32_t    rva_modal_mgr_ptr;
     uint32_t    rva_modal_mgr_vptr;
     uint32_t    off_modal_mgr_count;
+
+    /* Global transport play/stop (optional: 0 = unavailable -> ERR transport_unavailable) */
+    uint32_t    rva_seq_play;
+    uint32_t    rva_playback_stop;
 } CbProfile;
 
 /* Returns 1 if the profile has verified playhead/transport coordinates. */
@@ -210,6 +214,18 @@ static inline int cb_profile_has_focus(const CbProfile *prof) {
            prof->rva_modal_mgr_ptr != 0u &&
            prof->rva_modal_mgr_vptr != 0u &&
            prof->off_modal_mgr_count != 0u;
+}
+
+/* Returns 1 if the profile has verified global transport play/stop methods. */
+static inline int cb_profile_has_transport(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->rva_sequencer_vptr != 0u &&
+           prof->off_lanes_sequencer != 0u &&
+           prof->off_seq_playback != 0u &&
+           prof->off_playback_transport != 0u &&
+           prof->off_transport_playing != 0u &&
+           prof->rva_seq_play != 0u &&
+           prof->rva_playback_stop != 0u;
 }
 
 /* Look up a profile matching both CPU architecture and exact 20-byte Build ID.

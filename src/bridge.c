@@ -594,6 +594,7 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         resp->has_meta = cb_profile_has_meta(g_prof);
         resp->has_launch = cb_profile_has_launch(g_prof);
         resp->has_focus = cb_profile_has_focus(g_prof);
+        resp->has_transport = cb_profile_has_transport(g_prof);
         resp->cols = cols;
         resp->rows = rows;
         resp->sel_col = -1;
@@ -664,6 +665,34 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
                 read_juce_str(prog + g_prof->off_pluginprog_name,
                               resp->focus_plugin, sizeof(resp->focus_plugin));
             }
+        }
+        resp->ok = 1;
+        return;
+    }
+
+    if (req->kind == CB_CMD_PLAY_TOGGLE) {
+        if (!cb_profile_has_transport(g_prof)) {
+            resp_fail(resp, "transport_unavailable");
+            return;
+        }
+        uintptr_t seq = rd_ptr(lanes + g_prof->off_lanes_sequencer);
+        if (!has_vptr(seq, g_prof->rva_sequencer_vptr)) {
+            resp_fail(resp, "invalid_sequencer");
+            return;
+        }
+        uintptr_t pb = rd_ptr(seq + g_prof->off_seq_playback);
+        if (!ptr_ok(pb)) {
+            resp_fail(resp, "invalid_playback");
+            return;
+        }
+        uintptr_t tr = rd_ptr(pb + g_prof->off_playback_transport);
+        int playing = ptr_ok(tr) ? (*(const uint8_t *)(tr + g_prof->off_transport_playing) != 0) : 0;
+        if (playing) {
+            NATIVE_FN(g_prof->rva_playback_stop, void (*)(uintptr_t, int))(pb, 0);
+            resp->playing = 0;
+        } else {
+            NATIVE_FN(g_prof->rva_seq_play, void (*)(uintptr_t, int))(seq, 0);
+            resp->playing = 1;
         }
         resp->ok = 1;
         return;
@@ -1200,6 +1229,7 @@ static int dispatch_to_ui(const CbRequest *req, CbResponse *out_resp) {
             out_resp->has_meta = cb_profile_has_meta(g_prof);
             out_resp->has_launch = cb_profile_has_launch(g_prof);
             out_resp->has_focus = cb_profile_has_focus(g_prof);
+            out_resp->has_transport = cb_profile_has_transport(g_prof);
             out_resp->sel_col = -1;
             out_resp->sel_row = -1;
             return 1;
