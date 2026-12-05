@@ -42,6 +42,14 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
+## 1.4.0 — 5 Dec 2026
+
+- New `mpc-clip-ctl write-notes` command: load a whole clip, or several tracks at once, from a small JSON file. It is the quick way to get a MIDI file you have converted yourself, or a pattern a script has generated, into your MPC project. See [Writing notes from JSON](#writing-notes-from-json).
+- Each track's loop length is set to match what you write. The master sequence length and tempo are **not** changed, so set those on the MPC.
+- The bridge itself is unchanged since 1.3.0: same hooks, same protocol, same `HELLO` caps. Only the `mpc-clip-ctl` command-line tool gained a command.
+- Gen 1 (`armv7`) is verified on an MPC One running firmware 3.10.1.12: a converted 24-bar MIDI file (four tracks) and an original 24-bar piece were written and read back, with the note counts matching. Gen 2 (`aarch64`) is packaged and not yet tested on hardware.
+- Ships as a new release beside 1.3.0.
+
 ## 1.3.0 — 3 Dec 2026
 
 - Added read-only UI focus state (`focus` cap): `FOCUS` returns the MPC's current screen/mode ID, the number of open modal windows (popups, file dialogs, naming keyboards), the current track column, its name, and its plugin name. Built for TrackBoy's native USB keyboard support, so a plugin can act on keys only while its own editor is on screen and no popup is open.
@@ -76,6 +84,42 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - Release zips for both architectures include `LICENSE` and the catalogue installer metadata. Install from the `MPC-Clip-Bridge-1.0.1` folder.
 - Gen 1 is verified on an MPC One running this 1.0.1 armv7 build. The Gen 2 aarch64 zip is packaged and not tested on hardware. The original Force is still not supported.
 - This is a new release beside 1.0.0.
+
+## Writing notes from JSON
+
+`mpc-clip-ctl write-notes` replaces the notes in one or more clips from a JSON file. The MPC's clock is 960 ticks per beat, so a sixteenth note is 240 ticks (the default step).
+
+```json
+{
+  "ticks_per_step": 240,
+  "clip_len_ticks": 3840,
+  "tracks": [
+    { "track": 1, "row": 0, "notes": [
+        { "step": 0, "note": 36, "velocity": 110, "length_steps": 1 },
+        { "step": 4, "note": 38, "velocity": 100, "length_steps": 1 },
+        { "step": 8, "note": 36, "velocity": 110, "length_steps": 1 },
+        { "step": 12, "note": 38, "velocity": 100, "length_steps": 1 }
+    ] },
+    { "track": 2, "row": 0, "notes": [
+        { "step": 0, "note": 48, "velocity": 96, "length_steps": 4 },
+        { "step": 8, "note": 55, "velocity": 96, "length_steps": 4 }
+    ] }
+  ]
+}
+```
+
+```sh
+mpc-clip-ctl write-notes pattern.json          # every track in the file
+mpc-clip-ctl write-notes 2 pattern.json        # only track 2 from the file
+```
+
+- `track` is the track number as the MPC shows it, starting at 1 (track 1 is wire `col` 0). `row` is optional and defaults to 0, the Main clip; `row=<n>` on the command line overrides it.
+- `step` is the start in steps, and `length_steps` is the length in whole steps (at least 1). `note` is 0-127 and `velocity` is 1-127 (the default is 100). A step is `ticks_per_step` ticks long (default 240). `length_steps` is a whole number, so use a smaller `ticks_per_step`, for example 80 (a twelfth of a beat) for triplets or 60 for shorter gates, when sixteenths are too coarse.
+- `clip_len_ticks` is each clip's loop length (120 to 983040). If you leave it out, it is the end of the last note.
+- Limits: at most **2048 notes per track** and **8 tracks** per file. Notes may not run past `clip_len_ticks`.
+- Each written clip's loop length is set, and its old notes in that range are replaced. The **master sequence length and tempo are left alone**, so set them on the MPC to match.
+- The tool checks the project epoch first and refuses to write if the project changed underneath it. `if_epoch=<u32>` pins a specific epoch, and `if_epoch=0` turns the check off.
+- The target clip has to exist already. If a track has no clip at that row, the tool stops with a message asking you to create one first.
 
 ## Protocol
 
@@ -113,7 +157,7 @@ cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_profiles test/test_profiles
 After both cross-builds, use the packager from an Open MPC checkout to create the two catalogue zips in `dist/`. Each zip includes `LICENSE` and an `mpc-plugin.json` with the architecture read from the built library. [Open MPC addin packaging](https://github.com/open-mpc/mpc-vst-plugins/blob/main/docs/ADDINS.md)
 
 ```sh
-version=1.0.1
+version=1.4.0
 OPEN_MPC=/path/to/mpc-vst-plugins ./packaging/package_release.sh "$version"
 python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
     "dist/MPC-Clip-Bridge-$version-mpc-aarch64.zip"
@@ -129,11 +173,11 @@ Requires Developer Mode SSH on the MPC:
 
 1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
    ```sh
-   scp -r MPC-Clip-Bridge-1.0.1 root@<mpc-ip>:/tmp/
+   scp -r MPC-Clip-Bridge-1.4.0 root@<mpc-ip>:/tmp/
    ```
 2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
    ```sh
-   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.0.1/install.sh"
+   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.4.0/install.sh"
    ```
 3. Verify live:
    ```sh
@@ -173,3 +217,5 @@ MPC Undo can group consecutive bridge writes into a single step. In the Live III
 ## Licence
 
 mpc-clip-bridge is released under the MIT License. See [LICENSE](LICENSE).
+
+☕ If this saves you time, you can [buy me a coffee](https://paypal.me/johnnybarter1).
