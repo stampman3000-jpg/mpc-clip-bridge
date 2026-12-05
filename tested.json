@@ -22,5 +22,13 @@
     "firmware": "3.10.1.12",
     "date": "2026-12-03",
     "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.3.0-mpc-armv7.zip sha256 baf740129519aa1bb6113da5bd9c5b5d6d18f3cdc50bba8012ba18a77cceb411 (mpc_clip_bridge.so md5 e622c41f42e35a91ac8b368f38109a7a). Tested by Stampman3000 with a build of the same source commit (24155f7): FOCUS gates TrackBoy's native USB keyboard (no notes while typing in naming screens) and PLAY_TOGGLE drives spacebar play/stop. Not tested on aarch64/Gen2."
+  },
+  {
+    "id": "clip-bridge",
+    "version": "1.4.0",
+    "device": "MPC One",
+    "firmware": "3.10.1.12",
+    "date": "2026-12-04",
+    "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.4.0-mpc-armv7.zip sha256 f6deac832bdcd46b65ce398099a39bfc1a4575817e70458d785abf2365c6fe61. The bridge library is unchanged from 1.3.0; mpc-clip-ctl write-notes was tested by Stampman3000 with a build of the same source commit (8e9aca4): a converted four-track 24-bar MIDI file and an original 24-bar piece were written and read back with matching note counts. Not tested on aarch64/Gen2."
   }
 ]
