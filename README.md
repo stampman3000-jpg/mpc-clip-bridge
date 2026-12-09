@@ -1,12 +1,18 @@
 # mpc-clip-bridge
 
+Let MPC plugins read and edit native clips through a local socket, without moving the selected track.
+
 [![CI](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml)
 
-`mpc-clip-bridge` is an opt-in `LD_PRELOAD` addin that gives MPC plugins a socket API (`/run/mpc-ext.sock`) to the MPC app's clips.
+The opt-in `LD_PRELOAD` addin exposes clip read and write, track metadata, loop length, clip launch, UI focus and play/stop over `/run/mpc-ext.sock`. TrackBoy, Groover and the bundled `mpc-clip-ctl` command-line tool use that socket.
 
-It exposes native multi-track clip read, surgical write, track metadata, loop-length control, clip launch, UI focus state, and play/stop without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
+> **Unofficial, experimental addin for MPC OS `3.10.1.12`.** Installation needs Developer Mode SSH and restarts the MPC app. **Back up your projects and SD card** before installing.
 
-> **WARNING — EXPERIMENTAL / USE AT YOUR OWN RISK.** This is an unofficial addin for **MPC OS `3.10.1.12`**. It hooks internal functions inside `/usr/bin/MPC` via Developer Mode SSH. **Back up your projects and SD card** before installing. Not affiliated with or supported by Akai Professional / inMusic.
+[Watch TrackBoy read and write clips through MPC Clip Bridge](https://youtu.be/pJdCz3IE0R4)
+
+![TrackBoy's grid, an MPC Clip Bridge client](https://raw.githubusercontent.com/stampman3000-jpg/trackboy/v1.1.0/screenshots/trackboy.png)
+
+TrackBoy is shown above. Clip Bridge runs in the background.
 
 ## Build on Clip Bridge
 
@@ -27,12 +33,6 @@ Build **Hello Clip** and write four notes from an MPC VST2, or run the local moc
 - **mpc-vst-drumgen** writes its generated drum patterns into the selected Clip Matrix slot. Thanks to lunarscraper for building this integration. [lunarscraper’s MPC VST Drum Generator](https://github.com/lunarscraper/mpc-vst-drumgen)
 - **MPC-ForceLink** edits Live III clips from its controller-driven step sequencer. Thanks to sd88me for the integration and the early Gen 2 hardware report. [sd88me’s MPC-ForceLink](https://github.com/sd88me/MPC-ForceLink)
 
-## Demo
-
-[![TrackBoy reading and writing MPC clips via mpc-clip-bridge](https://img.youtube.com/vi/pJdCz3IE0R4/hqdefault.jpg)](https://youtu.be/pJdCz3IE0R4)
-
-40-second clip showing TrackBoy reading and writing MPC clips through the bridge.
-
 ## Safety
 
 The addin is designed to stay inert unless the running MPC binary is one it knows:
@@ -48,6 +48,8 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 
 ## Supported builds
 
+The **1.4.0** hardware log covers Gen1 **MPC One on MPC OS 3.10.1.12**, including writing two 24-bar pieces and reading back matching note counts. The Gen2 release archive is available. The Live III observations below come from a separate source build. [Hardware test log](tested.json)
+
 | Profile | Arch | Devices | GNU Build ID | Status |
 |---|---|---|---|---|
 | `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
@@ -55,11 +57,50 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 
 The **original Force** is not a supported target. Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
 
-The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. That report does not cover the 1.0.1 aarch64 zip, which is packaged and not yet tested on hardware. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
+The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. A hardware test of the published 1.4.0 AArch64 archive is pending. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
 
 - `HELLO`, `TRACKS` (including plugin names), `LIST`, and `READ` worked across two plugin tracks, including a track that was out of focus.
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
+
+## Install
+
+Choose the **1.4.0** addin archive for your generation and check that your firmware has a matching profile. These are Open MPC catalogue addin packages. [Clip Bridge catalogue page](https://open-mpc.github.io/p/clip-bridge.html) · [Clip Bridge 1.4.0](https://github.com/stampman3000-jpg/mpc-clip-bridge/releases/tag/v1.4.0) · [Installer details](docs/INSTALL-DIFF.md)
+
+- **Gen1** uses `MPC-Clip-Bridge-1.4.0-mpc-armv7.zip`.
+- **Gen2** uses `MPC-Clip-Bridge-1.4.0-mpc-aarch64.zip`.
+
+Requires Developer Mode SSH on the MPC:
+
+1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
+   ```sh
+   scp -r MPC-Clip-Bridge-1.4.0 root@<mpc-ip>:/tmp/
+   ```
+2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
+   ```sh
+   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.4.0/install.sh"
+   ```
+3. Verify live:
+   ```sh
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl hello"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl tracks"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl list"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl set-len 1 0 1920"   # set Track 2 Main loop to 8 steps
+   ```
+
+`install.sh` accepts `-y` to restart without asking, or `-n` to skip the restart.
+
+## Revert / Uninstall
+
+```sh
+ssh -t root@<mpc-ip> "sh /data/mpc-addins/clip-bridge/uninstall.sh"
+```
+
+Emergency kill switch without uninstalling:
+
+```sh
+ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl restart acvs"
+```
 
 ## 1.4.0 — 5 Dec 2026
 
@@ -184,42 +225,6 @@ python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
 
 Use a new version for a new release.
 
-## Install
-
-Release zips use the Open MPC catalogue addin layout and installer. Choose `MPC-Clip-Bridge-<ver>-mpc-armv7.zip` for Gen 1 or `MPC-Clip-Bridge-<ver>-mpc-aarch64.zip` for Gen 2. For a source build, use the local packaging command above and unzip the archive for your device. The installer reads `arch` from the generated `mpc-plugin.json` and assumes Gen 1 if the file is absent. [Installer details](docs/INSTALL-DIFF.md)
-
-Requires Developer Mode SSH on the MPC:
-
-1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
-   ```sh
-   scp -r MPC-Clip-Bridge-1.4.0 root@<mpc-ip>:/tmp/
-   ```
-2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
-   ```sh
-   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.4.0/install.sh"
-   ```
-3. Verify live:
-   ```sh
-   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl hello"
-   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl tracks"
-   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl list"
-   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl set-len 1 0 1920"   # set Track 2 Main loop to 8 steps
-   ```
-
-`install.sh` accepts `-y` to restart without asking, or `-n` to skip the restart.
-
-## Revert / Uninstall
-
-```sh
-ssh -t root@<mpc-ip> "sh /data/mpc-addins/clip-bridge/uninstall.sh"
-```
-
-Emergency kill switch without uninstalling:
-
-```sh
-ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl restart acvs"
-```
-
 ## How it works
 
 - Verifies the process, Build ID, and hook prologues as described in [Safety](#safety), then installs 3 hooks: `MpcClipLanes` constructor/destructor (to capture the live root: primary `flag=0` clip lanes and live `Project`) and `PerThreadQueues::dispatch` (UI thread only, verified via `CommandFactory -> ThreadQueues` UI sub-queue at reentrancy depth 0) to run queued socket requests on the MPC's UI thread.
@@ -230,6 +235,7 @@ MPC Undo can group consecutive bridge writes into a single step. In the Live III
 
 ## Credits
 
+- MPC Clip Bridge and `mpc-clip-ctl` by Stampman3000.
 - ARM32 trampoline gate and native MPC `ModifySequenceEventListCommand` / `MpcClipLanes` ABI adapted from [zsoltf/mpc-3-ce](https://github.com/zsoltf/mpc-3-ce) (MIT).
 - Addin packaging and `LD_PRELOAD` coexistence conventions from [open-mpc/mpc-vst-plugins](https://github.com/open-mpc/mpc-vst-plugins) (`docs/ADDINS.md`).
 
@@ -237,4 +243,10 @@ MPC Undo can group consecutive bridge writes into a single step. In the Live III
 
 mpc-clip-bridge is released under the MIT License. See [LICENSE](LICENSE).
 
-☕ If this saves you time, you can [buy me a coffee](https://paypal.me/johnnybarter1).
+If Clip Bridge helps you work with MPC clips, you can [buy me a coffee](https://paypal.me/johnnybarter1).
+
+## More from Stampman3000
+
+- **Instruments** — [Twenty](https://github.com/stampman3000-jpg/twenty) ([catalogue](https://open-mpc.github.io/p/twenty.html)), [Phase](https://github.com/stampman3000-jpg/phase) ([catalogue](https://open-mpc.github.io/p/phase.html)), [OP3000](https://github.com/stampman3000-jpg/op3000) ([catalogue](https://open-mpc.github.io/p/op3000.html)), [Sidboy](https://github.com/stampman3000-jpg/sidboy) ([catalogue](https://open-mpc.github.io/p/sidboy.html)), [Resonator](https://github.com/stampman3000-jpg/mpc-resonator) ([catalogue](https://open-mpc.github.io/p/resonator.html))
+- **Effects and recording** — [Twenty FX](https://github.com/stampman3000-jpg/twenty) ([catalogue](https://open-mpc.github.io/p/twenty-fx.html)), [Voxman](https://github.com/stampman3000-jpg/voxman) ([catalogue](https://open-mpc.github.io/p/voxman.html)), [Voxboy](https://github.com/stampman3000-jpg/voxman) ([catalogue](https://open-mpc.github.io/p/voxboy.html)), [Tributary](https://github.com/stampman3000-jpg/mpc-tributary) ([catalogue](https://open-mpc.github.io/p/tributary.html)), [Stream](https://github.com/stampman3000-jpg/mpc-stream) ([catalogue](https://open-mpc.github.io/p/stream.html)), [Recorder](https://github.com/stampman3000-jpg/mpc-recorder) ([catalogue](https://open-mpc.github.io/p/recorder.html))
+- **Sequencing and clips** — [TrackBoy](https://github.com/stampman3000-jpg/trackboy) ([catalogue](https://open-mpc.github.io/p/trackboy.html)), [Groover](https://github.com/stampman3000-jpg/groover) ([catalogue](https://open-mpc.github.io/p/groover.html))
