@@ -1,26 +1,27 @@
 # Protocol for `/run/mpc-ext.sock`
 
-This describes the line protocol implemented by `src/proto.c`, `src/proto.h`, and the socket server in `src/bridge.c`. TrackBoy is the first client plugin; `mpc-clip-ctl` (`src/cli.c`) is a test client for the same socket.
+Clip Bridge 1.4.0 speaks **protocol 2**. The public C/C++ header uses the existing `HELLO` handshake, so a plugin can check the wire version, the capabilities and project readiness before editing. The addin release number and the SDK version each have their own lifecycle. [Getting started](GETTING_STARTED.md) · [Versioning](../README.md#compatibility-and-versions)
 
-The advertised protocol version is **2**. `HELLO` always replies with `proto=2`. There is no separate v1 dialect in the current source: a one-line `WRITE` command is accepted as a single-note form of `WRITE_BATCH`. (File comments in `proto.h`, `proto.c`, and `cli.c` still say "v1" in places; that is stale relative to `MPC_EXT_PROTO_VER`, which is `2`.)
+## Transport and framing
 
-## Transport
+- Connect to the local Unix domain **stream** socket at **`/run/mpc-ext.sock`**. The server sets permissions to `0660`. The CLI accepts the `MPC_EXT_SOCK` environment override. The SDK takes an explicit path for host tests.
+- Each request starts with an uppercase command and ends its header with LF (`\n`). The two batch commands then take exactly the declared number of note lines. CR bytes are ignored in requests. Empty lines are ignored between requests, and an empty line within a batch counts as a malformed note line. Header and body lines retain at most **511 bytes** before the LF. The server silently drops excess bytes.
+- A reply is either one LF-terminated `OK` or `ERR` line, or a series of records followed by `END count=<k>`. The count is the number of records, excluding the `TRANSPORT` header in a batched `POS` reply. `END count=0` is a valid empty result. The connection can carry many request/reply pairs. Read through the appropriate terminator before sending the next command. Stream reads can contain a fragment of a line or several lines.
+- A malformed note line rejects the batch as a whole after consuming the remaining declared body lines. A rejected header generates its error immediately. A disconnected client discards any incomplete batch. Reconnect after a timeout, truncated reply or framing error.
+- The server accepts **8 clients** and closes additional sockets after accepting them. One server worker dispatches requests serially, including requests from different clients. Without a captured project root, a valid `HELLO` returns `ready=0`, and other valid commands return `ERR mpc_not_ready`.
 
-- Unix domain stream socket at `/run/mpc-ext.sock` (`0660` after bind). The server path is fixed; `mpc-clip-ctl` can override the client path with the `MPC_EXT_SOCK` environment variable.
-- Newline-delimited text (`\n`). Bare `\r` is ignored.
-- Up to **8** concurrent clients. Further accept()s are closed immediately. `poll()` is used so clients are not starved.
-- Each command is one header line, optionally followed by a fixed number of note lines (`WRITE_BATCH`, `REPLACE`). The server does not reply until the expected note lines have arrived (or the header itself is a complete command).
-- Empty lines are ignored.
-- Command lines are buffered up to **511** characters. Extra characters before the newline are dropped.
-- Mutating commands (and reads) are dispatched to the MPC UI thread. The server waits up to **2000 ms**; if the UI thread does not take the request, the reply is `ERR ui_thread_timeout`. If no live project root has been captured yet, `HELLO` still returns immediately with `ready=0`, and every other command returns `ERR mpc_not_ready`.
-- **Do not** do synchronous socket I/O from the MPC UI or audio callback; that can deadlock the UI thread that serves these requests. Use a background thread.
+## Threading and retries
+
+Run all socket work on a background thread. Socket requests use the MPC UI thread to read or change the project. A synchronous call from a VST UI callback can deadlock that thread, and any socket call in an audio callback can block playback. Queue work from callbacks and publish results through a non-blocking snapshot or atomic status.
+
+The server tries to cancel a request still waiting for the UI thread after approximately **2 seconds**, returning `ERR ui_thread_timeout`. It waits for completion once the UI thread has claimed the request. A client-side timeout or disconnect can therefore leave the outcome of an edit unknown. Read back the destination before retrying a mutation. Each command runs independently under its own epoch guard. A series of writes may finish only partway.
 
 ## Timing and addressing
 
 - Timing is MPC's native **960 PPQ**. `240` ticks is one 16th-note step; `3840` ticks is one 4/4 bar.
 - `col` and `row` are 0-based. The parser rejects values `>= 128`. The live grid may be smaller; a command whose `col`/`row` is outside the current grid returns `ERR clip_out_of_range`.
 - `row=0` is the current **Main / Sequence** clip. `row>=1` is a **Clip Matrix** slot.
-- Optional `if_epoch=<u32>` may appear anywhere on a mutating header line. `0` (or omitted) means no check. If it is non-zero and does not equal the live project epoch, the command fails with `ERR epoch_mismatch`.
+- Append `if_epoch=<u32>` where the command syntax permits it. Use unsigned decimal and take the value from a ready `HELLO` on the current connection. `0` (or omitted) means no check. If it is non-zero and does not equal the live project epoch, the command fails with `ERR epoch_mismatch`.
 
 ## Note lines
 
@@ -33,12 +34,16 @@ Used as the body of `WRITE_BATCH` and `REPLACE`, and as the fields of one-line `
 | Field | Range | Notes |
 |---|---|---|
 | `note` | 0..127 | MIDI note number |
-| `tick` | `>= 0` | Start time in ticks |
+| `tick` | `>= 0` | Start time in ticks from the clip start, signed 64-bit on the wire |
 | `vel` | 1..127 | Velocity |
-| `len` | `>= 1` | Duration in ticks |
-| `prob` | 0..100 | Optional; defaults to **100** |
+| `len` | `>= 1` | Duration in ticks, signed 64-bit on the wire |
+| `prob` | 0..100 | Percent, defaults to **100** |
+
+`WRITE_BATCH` and `REPLACE` validate the note fields independently of the track loop length. Keep note placement and lengths within the loop if you want them to play there.
 
 ## Commands
+
+Angle brackets stand for values and square brackets enclose optional fields. Reply fields use `key=value`. Quoted names may contain spaces. Accept extra reply fields you do not need and check capabilities before using optional commands.
 
 ### `HELLO`
 
@@ -53,10 +58,10 @@ OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos][,meta][,launc
 ```
 
 - `fw` is the profile's firmware string (for the shipped profiles, `3.10.1.12`), or `unknown` if no profile is bound.
-- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on profiles with verified playhead, metadata, launch, UI focus, and transport coordinates (each optional cap is omitted on profiles that do not define its offsets/RVAs).
+- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped 3.10.1.12 profiles. The final five capabilities are profile-dependent. An advertised capability marks a configured command family. See the hardware test record below for the scope of verification.
 - `ready` is `1` only when the live clip-lanes context could be resolved on the UI thread. If the addin is loaded but no project root is available yet, `HELLO` still succeeds with `ready=0`, `sel_col=-1`, `sel_row=-1`, and `epoch`/`rev`/`cols`/`rows` at `0`.
-- `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project.
-- `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can poll `HELLO` and skip `TRACKS` / `LIST` / `READ` while `(epoch, rev)` is unchanged.
+- `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project. It is scoped to the bridge process and does not guard against track reordering, selection changes or concurrent edits in the same project.
+- `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can use `(epoch, rev)` as a polling hint. Refresh the target before applying a stale edit, since this fingerprint can miss changes.
 - `sel_col` / `sel_row` are the selected slot, or `-1` if unknown. `seq_mode` is `1` when the project's selected-is-sequence flag is set, else `0`. In sequence mode, `sel_row` is reported as `0`.
 
 ### `TRACKS`
@@ -76,7 +81,7 @@ END count=<k>
 - Types come from the track program's vtable: `drum`, `plugin`, `keygroup`, `midi`, `cv`, `audio`, or `other`.
 - `plugin="..."` is filled only for `type=plugin`. Otherwise it is empty.
 - `color=<rrggbb>` is present when the active profile advertises `meta` (`000000` if unset; lower 24 RGB bits of MPC's JUCE colour).
-- Names are copied from JUCE strings; bytes below 0x20, `DEL`, and `"` are replaced with a space. Name and plugin fields are capped at 63 characters. At most **128** tracks are returned.
+- Names come from JUCE strings. Bytes below 0x20, `DEL`, and `"` are replaced with a space. Name and plugin fields are capped at 63 bytes. At most **128** tracks are returned. Byte truncation can split a UTF-8 character.
 
 ### `SCENES`
 
@@ -93,7 +98,7 @@ END count=<k>
 ```
 
 - Returns up to `min(rows, scene_count, 128)` scenes starting at `row=0`.
-- `name="..."` is sanitised identically to `TRACKS` (capped at 63 characters).
+- `name="..."` is sanitised identically to `TRACKS` (capped at 63 bytes).
 - `color=<rrggbb>` is the scene's 24-bit RGB colour in lowercase hex (`000000` if the scene has no colour set).
 - Returns `ERR meta_unavailable` if the active profile does not advertise `meta`.
 
@@ -135,7 +140,7 @@ Success (single line):
 OK col=<c> row=<r> state=<s> tick=<t> len=<ticks> [loop_len=<ticks>] playing=<0|1> seq_tick=<t> seq_len=<ticks> bpm=<f.2f> ts_us=<u64> epoch=<u32>
 ```
 
-Batched form (all active/playing tracks + global transport in one UI-thread sample):
+Batched form (active or queued tracks and global transport in one UI-thread sample):
 
 ```
 POS
@@ -153,6 +158,7 @@ END count=<k>
 - `row` is the active row (`0` = Main/Sequence, `>= 1` = Clip Matrix), or `-1` in `POS <col>` when no clip is active on that track (`tick=-1`, `len=0`).
 - `tick` is the clip-relative playhead position in native 960 PPQ ticks.
 - `loop_len` is present on `row=0` (`0` = follows sequence length, `> 0` = independent track loop) and omitted on `row != 0`.
+- `seq_tick` and `seq_len` are sequence position and length at 960 PPQ. `bpm` gives the effective tempo in beats per minute to two decimal places, or `0.00` when unavailable. The batched header also includes the record flag `rec` and time signature `ts_num/ts_den`.
 - `ts_us` is `CLOCK_MONOTONIC` in microseconds captured at sample time for client-side interpolation.
 - Returns `ERR pos_unavailable` if the active profile does not support playhead queries.
 
@@ -170,15 +176,15 @@ NOTE tick=<t> note=<0..127> vel=<1..127> len=<ticks> prob=<0..100>
 END count=<k>
 ```
 
-- Returns note events only (type byte `3`), in tree order, starting from tick 0, up to **2048** notes (further notes are skipped). Tree walks stop after 8192 nodes.
-- Velocity is converted from MPC's 0..1 float and clamped to 1..127.
+- Returns note events only (type byte `3`), in tree order, starting from tick 0, up to **2048** notes (further notes are skipped). The walk stops after 8192 events. `END count=` reports what was sent. There is no pagination or truncation flag. Compare with `LIST notes=` before replacing the whole clip if you need to preserve all notes.
+- Velocity is converted from MPC's 0..1 float and clamped to 1..127. Pitch, duration and probability come from the native note event. The SDK reports a malformed reply if a native field falls outside the documented note ranges.
 - If the slot has no clip: `ERR no_clip_at_slot`. `READ` does not auto-create clips.
 
 ### `WRITE <col> <row> <note> <tick> <vel> <len> [prob] [if_epoch=<u32>]`
 
-One-line shorthand for a single-note `WRITE_BATCH`. Parsed as `batch_count=1` with the same field ranges as a note line. Default `prob` is 100.
+One-line shorthand for a single-note `WRITE_BATCH`. It uses the same note bounds and can create an empty Matrix slot under the same conditions. Default `prob` is 100.
 
-Success: `OK written=1` (or `OK written=<N>` if reported from the shared write path; for this command `N` is 1 when the note is accepted).
+Success: `OK written=<N>` with `N` at most 1.
 
 This is **additive**. It does not clear existing notes in the slot.
 
@@ -192,7 +198,7 @@ WRITE_BATCH <col> <row> <N> [if_epoch=<u32>]
 
 - `N` must be in **1..512**.
 - After all `N` note lines are read, they are inserted as one native MPC command (one Undo step) via `ModifySequenceEventListCommand`.
-- Success: `OK written=<N'>` where `N'` is the number of notes actually inserted.
+- Success: `OK written=<N'>` where `N'` counts the notes in the native add set. Duplicate events can collapse in that set. Use `READ` if your edit needs to verify the resulting clip.
 - Also additive: existing notes are left in place.
 - For `row>=1`, if the Clip Matrix slot is empty, an empty clip is created first (`CLIP_CREATE`) and then the notes are written. `row=0` is not auto-created; a missing Main clip returns `ERR no_clip_at_slot`.
 
@@ -208,7 +214,7 @@ REPLACE <col> <row> <del_note|-1> <t0> <t1> <add_N> [if_epoch=<u32>]
 - The parser requires `t0 >= 0` and `t1 >= t0`. `add_N` is `0..512`.
 - Notes whose tick is in the half-open range `[t0, t1)` and whose pitch matches `del_note` (or any pitch if `-1`) are removed. If `t1 == t0`, the runtime delete pass is skipped (`tick_end > tick_start` is required to walk the tree).
 - The `add_N` notes are then inserted. Removal and insertion are submitted together as one native command (one Undo step).
-- Success: `OK removed=<R> added=<A>`.
+- Success: `OK removed=<R> added=<A>`. These are the sizes of the two native event sets. Inserted notes can fall outside the delete range.
 - Auto-creates an empty `row>=1` slot when `add_N > 0` and the slot has no clip. If `add_N` is 0 and there is no clip, the result is `ERR no_clip_at_slot`.
 
 ### `DELETE <col> <row> <note|-1> <tick_start> <tick_end> [if_epoch=<u32>]`
@@ -227,7 +233,7 @@ DELETE <col> <row> <note|-1> <tick_start> <tick_end> [if_epoch=<u32>]
 CLEAR <col> <row> [if_epoch=<u32>]
 ```
 
-Deletes every note event in the clip (internally a delete from tick `0` to `INT64_MAX` with note filter `-1`).
+Deletes note events whose starts are in `[0, INT64_MAX)`. Like `READ`, `REPLACE` and `DELETE`, it examines at most 8192 event nodes. Other event types are preserved.
 
 Success: `OK deleted=<N>`.
 
@@ -290,7 +296,7 @@ STOP_ALL [if_epoch=<u32>]
 
 Success: `OK`.
 
-- Matches MPC's native Clip Matrix Stop All behaviour: returns all columns to their `row=0` (Arrange / Main sequence) clips while leaving global transport running (`playing=1`).
+- Matches MPC's native Clip Matrix Stop All behaviour: returns all columns to their `row=0` (Arrange / Main sequence) clips and leaves global transport state alone.
 
 ### `FOCUS`
 
@@ -374,9 +380,10 @@ Runtime messages (from `src/bridge.c`):
 - `transport_unavailable` — active profile does not support `PLAY_TOGGLE`
 - `invalid_sequencer` / `invalid_playback` — `PLAY_TOGGLE` could not validate the sequencer or playback object
 - `unsupported_cmd` — reached the UI handler with an unexpected command kind
-- `ui_thread_timeout` — the UI thread did not accept the request within 2 seconds
+- `ui_thread_timeout` — the server cancelled a request before the UI thread claimed it
+- `failed` / `unknown` — generic formatter fallbacks for an unspecified error or reply kind
 
-## Limits (from `src/proto.h`)
+## Limits
 
 | Limit | Value |
 |---|---|
@@ -387,10 +394,21 @@ Runtime messages (from `src/bridge.c`):
 | Max tracks in a `TRACKS` response | 128 |
 | Max scenes in a `SCENES` response | 128 |
 | Max clients | 8 |
-| Command line length | 511 characters |
+| Input line length | 511 bytes before LF |
+| Reply buffer | 128 KiB shared by the server, including the internal NUL terminator |
+| Event nodes examined in a note scan | 8192 |
+
+The formatter can cut off a very large reply at the buffer limit without sending an error. A valid multiline reply always has `END` with a matching record count. The note counts and `rev` hint are bounded views of the project.
+
+## Hardware coverage
+
+- **Gen 1 MPC One, MPC OS 3.10.1.12.** The public test record includes native note read/write (1.0.0 and 1.0.1), Main independent loop lengths (1.0.1), focus and play/stop (1.3.0), and 1.4.0 CLI writes with readback of two 24-bar pieces. [Tested builds](../tested.json)
+- **Gen 2 MPC Live III, MPC OS 3.10.1.12.** A community test on an earlier source build reported working `HELLO`, `TRACKS`, `LIST`, `READ`, `WRITE` and `DELETE` on plugin tracks. The 1.4.0 Gen 2 package and later command families have no Gen 2 hardware entry in `tested.json`. [Community test scope](../README.md#supported-builds)
+
+The profiles list other models for the same firmware builds. The original Akai Force is outside the supported profiles. [Supported builds](../README.md#supported-builds)
 
 ## `mpc-clip-ctl`
 
 The CLI talks to `/run/mpc-ext.sock` (or `MPC_EXT_SOCK`) and supports: `hello`, `tracks`, `scenes`, `list`, `pos [col]`, `launch <row> [col]`, `stop <col>`, `stop-all`, `focus`, `play-toggle`, `read`, `write`, `write-notes`, `delete`, `clear`, `set-len`, and `demo-2track` (writes a 22-note drum pattern to column 0 and an 8-note bass line to column 1, then reads both back). `demo-2track` still sends `WRITE_BATCH` directly.
 
-`write-notes <track> <json> [row=<u>] [if_epoch=<u32>]` (or `write-notes <json> ...` for every track in the file) is the agent-friendly way to load a clip. `<track>` is 1-based (MPC UI track 1 = wire `col` 0). The JSON may be a single track object or a document with a `tracks` array; each note is `{step, note, velocity, length_steps}` in sixteenth-note steps. The CLI `HELLO`s first, uses the live `epoch` as `if_epoch` unless `if_epoch=` is given (`if_epoch=0` disables the guard), `SET_LEN`s the clip to `clip_len_ticks` (default 240 ticks per step), then sends `REPLACE <col> <row> -1 0 <len> <N>` — the same form TrackBoy uses for `REPLACE_REGION`. Batches over 512 notes are split: the first chunk deletes `[0, len)`, later chunks append with an empty delete window `[0, 0)`. It does not set the master sequence length; `SET_LEN` on `row=0` only enables that track's independent loop.
+`write-notes <track> <json> [row=<u>] [if_epoch=<u32>]` (or `write-notes <json> ...` for every track in the file) is the CLI's JSON import. `<track>` is 1-based (MPC UI track 1 = wire `col` 0). The JSON may be a single track object or a document with a `tracks` array; each note is `{step, note, velocity, length_steps}` in sixteenth-note steps. The CLI `HELLO`s first, uses the live `epoch` as `if_epoch` unless `if_epoch=` is given (`if_epoch=0` disables the guard), `SET_LEN`s the clip to `clip_len_ticks` (default 240 ticks per step), then sends `REPLACE <col> <row> -1 0 <len> <N>` — the same wire command TrackBoy uses for region edits. Batches over 512 notes are split: the first chunk deletes `[0, len)`, later chunks append with an empty delete window `[0, 0)`. It does not set the master sequence length; `SET_LEN` on `row=0` only enables that track's independent loop.

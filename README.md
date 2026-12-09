@@ -8,6 +8,25 @@ It exposes native multi-track clip read, surgical write, track metadata, loop-le
 
 > **WARNING — EXPERIMENTAL / USE AT YOUR OWN RISK.** This is an unofficial addin for **MPC OS `3.10.1.12`**. It hooks internal functions inside `/usr/bin/MPC` via Developer Mode SSH. **Back up your projects and SD card** before installing. Not affiliated with or supported by Akai Professional / inMusic.
 
+## Build on Clip Bridge
+
+Give your plugin native MPC clip access with the MIT-licensed C99/C++ header. It handles the socket and the `HELLO` handshake, reads notes, and sends epoch-guarded edits. Run it on a worker and use the bridge-absent result to keep MIDI or the rest of your plugin available. [SDK header](sdk/clipbridge.h)
+
+Build **Hello Clip** and write four notes from an MPC VST2, or run the local mock on macOS with `make -C tests`. [Ten-minute quickstart](docs/GETTING_STARTED.md) · [Example](examples/hello-clip/engine.c) · [Wire reference](docs/PROTOCOL.md)
+
+### Compatibility and versions
+
+- **SDK 1.0.0** follows semantic versioning independently of the addin. The SDK makes compatible additions in minor releases and compatible fixes in patch releases. Breaking changes to the public C/C++ API require a new SDK major version. Check `CLIPBRIDGE_SDK_VERSION` in the header you vendor.
+- **Wire protocol 2** is the major version reported by `HELLO`. The meaning and framing of existing commands stay compatible within v2. New features can add fields, commands and advertised capabilities. Check `caps` before using an optional feature and accept extra fields you do not use. An incompatible wire change requires a new protocol major.
+- **Addin 1.4.0** is the quickstart baseline and already serves protocol 2. Install the matching build for your device. [Supported builds](#supported-builds)
+
+## Built with Clip Bridge
+
+- **Groover** applies groove templates to MPC clips with native Undo. [Stampman3000’s Groover](https://github.com/stampman3000-jpg/groover)
+- **TrackBoy** pioneered native clip editing through the bridge and switches to plain MIDI when the bridge is unavailable. [Stampman3000’s TrackBoy](https://github.com/stampman3000-jpg/trackboy)
+- **mpc-vst-drumgen** writes its generated drum patterns into the selected Clip Matrix slot. Thanks to lunarscraper for building this integration. [lunarscraper’s MPC VST Drum Generator](https://github.com/lunarscraper/mpc-vst-drumgen)
+- **MPC-ForceLink** edits Live III clips from its controller-driven step sequencer. Thanks to sd88me for the integration and the early Gen 2 hardware report. [sd88me’s MPC-ForceLink](https://github.com/sd88me/MPC-ForceLink)
+
 ## Demo
 
 [![TrackBoy reading and writing MPC clips via mpc-clip-bridge](https://img.youtube.com/vi/pJdCz3IE0R4/hqdefault.jpg)](https://youtu.be/pJdCz3IE0R4)

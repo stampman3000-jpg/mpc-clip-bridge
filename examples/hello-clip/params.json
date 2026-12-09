@@ -1,0 +1,4 @@
+[
+  {"key": "status", "name": "Status", "display": "string", "automatable": false},
+  {"key": "write_clip", "name": "Write Clip", "type": "trigger", "momentary": true, "automatable": false}
+]
