@@ -23,7 +23,7 @@ package_arch() {
     python3 -B "$packager" --dir "$src" --version "$version" \
         --repo stampman3000-jpg/mpc-clip-bridge --license MIT \
         --about "Native MPC clip and track editing over a local socket." \
-        --requires "MPC OS 3.10.1.12 with a matching Clip Bridge profile and Developer Mode SSH." \
+        --requires "MPC OS 3.10.1.12 or 3.11.0.12 with a matching Clip Bridge profile and Developer Mode SSH." \
         -o "$stage/zips"
     if [ ! -f "$stage/zips/MPC-Clip-Bridge-$version-mpc-$arch.zip" ]; then
         echo "Expected a $arch build in $build" >&2

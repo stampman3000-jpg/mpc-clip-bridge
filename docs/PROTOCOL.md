@@ -1,6 +1,6 @@
 # Protocol for `/run/mpc-ext.sock`
 
-Clip Bridge 1.4.0 speaks **protocol 2**. The public C/C++ header uses the existing `HELLO` handshake, so a plugin can check the wire version, the capabilities and project readiness before editing. The addin release number and the SDK version each have their own lifecycle. [Getting started](GETTING_STARTED.md) · [Versioning](../README.md#compatibility-and-versions)
+Clip Bridge 1.5.0 speaks **protocol 2**. The public C/C++ header uses the existing `HELLO` handshake, so a plugin can check the wire version, the capabilities and project readiness before editing. The addin release number and the SDK version each have their own lifecycle. [Getting started](GETTING_STARTED.md) · [Versioning](../README.md#compatibility-and-versions)
 
 ## Transport and framing
 
@@ -58,7 +58,7 @@ OK proto=2 fw=<fw> caps=native_clips_rw,tracks,epoch,set_len[,pos][,meta][,launc
 ```
 
 - `fw` is the profile's firmware string (for the shipped profiles, `3.10.1.12`), or `unknown` if no profile is bound.
-- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped 3.10.1.12 profiles. The final five capabilities are profile-dependent. An advertised capability marks a configured command family. See the hardware test record below for the scope of verification.
+- `caps` is `native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped 3.10.1.12 and 3.11.0.12 profiles. The final five capabilities are profile-dependent. An advertised capability marks a configured command family. See the hardware test record below for the scope of verification.
 - `ready` is `1` only when the live clip-lanes context could be resolved on the UI thread. If the addin is loaded but no project root is available yet, `HELLO` still succeeds with `ready=0`, `sel_col=-1`, `sel_row=-1`, and `epoch`/`rev`/`cols`/`rows` at `0`.
 - `epoch` increments when the live `Project` pointer changes (and wraps from `0` to `1`, never staying at `0` after a bump). Use it with `if_epoch=` to avoid writing into a newly loaded project. It is scoped to the bridge process and does not guard against track reordering, selection changes or concurrent edits in the same project.
 - `rev` is a cheap change counter. On `HELLO` when `ready=1`, it is updated from an O(clips) fingerprint of RB-tree header words, clip lengths, selected slot, and track identity (the first 16 columns and 9 rows only). Clients can use `(epoch, rev)` as a polling hint. Refresh the target before applying a stale edit, since this fingerprint can miss changes.
@@ -318,7 +318,7 @@ OK mode=0x<hex> modal=<N> col=<c> track="<name>" plugin="<name>" epoch=<u32>
 - `epoch` is the live project epoch, as in `HELLO`.
 - Intended use: a plugin reading a USB keyboard only acts on keys while `mode` matches its own edit screen, `modal=0`, and `plugin` is itself, so typing in MPC naming screens and dialogs never reaches the plugin.
 - Returns `ERR focus_unavailable` if the active profile does not advertise `focus`.
-- Gen 1 (`gen1-3.10.1.12`) is hardware-verified on an MPC One. Gen 2 (`gen2-3.10.1.12`) offsets come from static analysis and are untested on hardware.
+- Gen 1 (`gen1-3.10.1.12`) is hardware-verified on an MPC One. Gen 1 on `3.11.0.12` is hardware-verified on an MPC One too. Gen 2 (`gen2-3.10.1.12`, `gen2-3.11.0.12`) offsets come from static analysis and are untested on hardware (`3.11.0.12` is experimental).
 
 ### `PLAY_TOGGLE`
 
@@ -403,6 +403,7 @@ The formatter can cut off a very large reply at the buffer limit without sending
 ## Hardware coverage
 
 - **Gen 1 MPC One, MPC OS 3.10.1.12.** The public test record includes native note read/write (1.0.0 and 1.0.1), Main independent loop lengths (1.0.1), focus and play/stop (1.3.0), and 1.4.0 CLI writes with readback of two 24-bar pieces. [Tested builds](../tested.json)
+- **Gen 1 MPC One, MPC OS 3.11.0.12 (1.5.0).** Verified on 15 Dec 2026: HELLO with the full capability list, tracks, scenes, focus, play and stop, playhead position, clip launch, stop and stop-all, plus TrackBoy. Gen 2 on 3.11.0.12 is experimental and has no hardware entry.
 - **Gen 2 MPC Live III, MPC OS 3.10.1.12.** A community test on an earlier source build reported working `HELLO`, `TRACKS`, `LIST`, `READ`, `WRITE` and `DELETE` on plugin tracks. The 1.4.0 Gen 2 package and later command families have no Gen 2 hardware entry in `tested.json`. [Community test scope](../README.md#supported-builds)
 
 The profiles list other models for the same firmware builds. The original Akai Force is outside the supported profiles. [Supported builds](../README.md#supported-builds)

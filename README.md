@@ -48,18 +48,18 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 
 ## Supported builds
 
-The **1.4.0** hardware log covers Gen1 **MPC One on MPC OS 3.10.1.12**, including writing two 24-bar pieces and reading back matching note counts. The Gen2 release archive is available. The Live III observations below come from a separate source build. [Hardware test log](tested.json)
+The **1.5.0** hardware log covers Gen1 **MPC One on MPC OS 3.10.1.12** (including writing two 24-bar pieces) and **MPC OS 3.11.0.12** (every optional capability). Gen2 archives are available and **Gen2 on 3.11.0.12 is experimental** (never run on hardware). The Live III observations below come from a separate source build. [Hardware test log](tested.json)
 
 | Profile | Arch | Devices | GNU Build ID | Status |
 |---|---|---|---|---|
 | `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
 | `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Community-tested (partial)** on MPC Live III |
-| `gen1-3.11.0.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `f1ebddcaf295b437d6dfedb5789e2c2f790c40d5` | Verified on Gen 1 MPC One (source only, see below) |
-| `gen2-3.11.0.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8590a23511e31d5d0ba268ab0ed2a0cddbf27c44` | **Untested on hardware** (source only, see below) |
+| `gen1-3.11.0.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `f1ebddcaf295b437d6dfedb5789e2c2f790c40d5` | Verified on Gen 1 MPC One (1.5.0) |
+| `gen2-3.11.0.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8590a23511e31d5d0ba268ab0ed2a0cddbf27c44` | **Experimental, untested on hardware** (1.5.0, see below) |
 
 The **original Force** is not a supported target. Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
 
-The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. A hardware test of the published 1.4.0 AArch64 archive is pending. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
+The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. A hardware test of the published AArch64 archives on 3.10.1.12 is pending. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
 
 - `HELLO`, `TRACKS` (including plugin names), `LIST`, and `READ` worked across two plugin tracks, including a track that was out of focus.
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
@@ -67,28 +67,28 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 
 ### MPC OS `3.11.0.12`
 
-- **Gen 1 (MPC One and friends) is tested.** On a Gen 1 MPC One running MPC OS `3.11.0.12`, `hello`, `tracks` and `list` work and TrackBoy runs on top of it.
-- **Gen 2 is built but untested on hardware.** The `gen2-3.11.0.12` profile was mapped offline and has never run on a real Gen 2 device. If you have a Gen 2 MPC (One G2, XL, Live III, Key 37 G2) on `3.11.0.12`, please try it, especially **editing and deleting notes**, and report what happens in [GitHub issues](https://github.com/stampman3000-jpg/mpc-clip-bridge/issues). The build, the output of `mpc-clip-ctl hello` and what you wrote or deleted are all useful.
+- **Supported since 1.5.0.** The 1.5.0 archives know both MPC OS `3.10.1.12` and `3.11.0.12`.
+- **Gen 1 (MPC One and friends) is tested.** On a Gen 1 MPC One running MPC OS `3.11.0.12`, `hello`, `tracks`, `scenes`, `focus`, `list`, play and stop, the playhead (`pos`), `launch`, `stop` and `stop-all` all work, and TrackBoy runs on top of it.
+- **Gen 2 is EXPERIMENTAL.** The `gen2-3.11.0.12` profile was mapped offline and has never run on a real Gen 2 device. If you have a Gen 2 MPC (One G2, XL, Live III, Key 37 G2) on `3.11.0.12`, please try it, especially **editing and deleting notes**, and report what happens in [GitHub issues](https://github.com/stampman3000-jpg/mpc-clip-bridge/issues). The output of `mpc-clip-ctl hello` and what you wrote or deleted are both useful. The bridge checks the firmware Build ID and the code at each hook before it patches anything, and stays inert if something does not match.
 - **Rerun `install.sh` after every MPC OS update.** An update reflashes the system partition and the addin stops loading until you install it again. [Why](docs/3.11-diagnosis.md)
-- **Full capability set mapped for `3.11.0.12`.** Both `gen1-3.11.0.12` and `gen2-3.11.0.12` now include the playhead (`pos`), track and scene metadata (`meta`), clip launch (`launch`), UI focus (`focus`), and play/stop (`transport`) coordinates, so `HELLO` advertises the full capability set on `3.11.0.12` as well as `3.10.1.12`. (On Gen 1, core clip read/write was tested on an MPC One and the newly mapped optional capabilities are ready for live verification; Gen 2 remains untested on hardware.)
-- **Not in a release yet.** The published 1.4.0 archives only know `3.10.1.12`. The `3.11.0.12` profiles are on `main`, so build from source for now (see [Build & test](#build--test)).
+- **Full capability set on `3.11.0.12`.** Both `gen1-3.11.0.12` and `gen2-3.11.0.12` include the playhead (`pos`), track and scene metadata (`meta`), clip launch (`launch`), UI focus (`focus`) and play/stop (`transport`) coordinates, so `HELLO` advertises the full capability set as on `3.10.1.12`.
 
 ## Install
 
-Choose the **1.4.0** addin archive for your generation and check that your firmware has a matching profile. These are Open MPC catalogue addin packages. [Clip Bridge catalogue page](https://open-mpc.github.io/p/clip-bridge.html) · [Clip Bridge 1.4.0](https://github.com/stampman3000-jpg/mpc-clip-bridge/releases/tag/v1.4.0) · [Installer details](docs/INSTALL-DIFF.md)
+Choose the **1.5.0** addin archive for your generation and check that your firmware has a matching profile. These are Open MPC catalogue addin packages. [Clip Bridge catalogue page](https://open-mpc.github.io/p/clip-bridge.html) · [Clip Bridge 1.5.0](https://github.com/stampman3000-jpg/mpc-clip-bridge/releases/tag/v1.5.0) · [Installer details](docs/INSTALL-DIFF.md)
 
-- **Gen1** uses `MPC-Clip-Bridge-1.4.0-mpc-armv7.zip`.
-- **Gen2** uses `MPC-Clip-Bridge-1.4.0-mpc-aarch64.zip`.
+- **Gen1** uses `MPC-Clip-Bridge-1.5.0-mpc-armv7.zip`.
+- **Gen2** uses `MPC-Clip-Bridge-1.5.0-mpc-aarch64.zip`.
 
 Requires Developer Mode SSH on the MPC:
 
 1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
    ```sh
-   scp -r MPC-Clip-Bridge-1.4.0 root@<mpc-ip>:/tmp/
+   scp -r MPC-Clip-Bridge-1.5.0 root@<mpc-ip>:/tmp/
    ```
 2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
    ```sh
-   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.4.0/install.sh"
+   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.5.0/install.sh"
    ```
 3. Verify live:
    ```sh
@@ -114,14 +114,15 @@ Emergency kill switch without uninstalling:
 ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl restart acvs"
 ```
 
-## Unreleased: MPC OS `3.11.0.12` support (15 Dec 2026)
+## 1.5.0 — 15 Dec 2026
 
-- New `gen1-3.11.0.12` and `gen2-3.11.0.12` profiles in `src/profiles.c` (Gen 1 Build ID `f1ebddca...`, Gen 2 Build ID `8590a235...`). Only `Root` moved between `3.10.1.12` and `3.11.0.12`; the clip, track and event layouts are unchanged. Details in [docs/PORTING.md](docs/PORTING.md#7-mpc-os-311012-notes).
-- Gen 1 on `3.11.0.12` is tested on an MPC One: `hello`, `tracks`, `list` and TrackBoy all work.
-- Gen 2 on `3.11.0.12` is built but **untested on hardware**. Gen 2 owners are invited to try it, especially editing and deleting notes, and to report results in GitHub issues.
-- All optional capabilities (`pos`, `meta`, `launch`, `focus`, `transport`) are now mapped and disassembly-verified for both `gen1-3.11.0.12` and `gen2-3.11.0.12`, so `HELLO` advertises the full `caps=` list on `3.11.0.12`. Gen 1 core features are hardware-verified on MPC One (optional caps pending live check); Gen 2 remains **untested on hardware**.
-- **Run `install.sh` again after every MPC OS update.** New [docs/3.11-diagnosis.md](docs/3.11-diagnosis.md) explains why.
-- Host tests now cover the new profiles. No bridge protocol changes and no new release or archives yet; the published 1.4.0 archives still only support `3.10.1.12`.
+- **MPC OS `3.11.0.12` support.** New `gen1-3.11.0.12` and `gen2-3.11.0.12` profiles in `src/profiles.c` (Gen 1 Build ID `f1ebddca...`, Gen 2 Build ID `8590a235...`). Only `Root` moved between `3.10.1.12` and `3.11.0.12`; the clip, track and event layouts are unchanged. Details in [docs/PORTING.md](docs/PORTING.md#7-mpc-os-311012-notes).
+- **Gen 1 on `3.11.0.12` is tested on an MPC One.** `hello`, `tracks`, `scenes`, `focus`, `list`, play and stop, `pos`, `launch`, `stop` and `stop-all` all work, and so does TrackBoy.
+- **Gen 2 on `3.11.0.12` is experimental.** It is built and disassembly-verified but has **never run on hardware**. Gen 2 owners are invited to try it, especially editing and deleting notes, and to report results in [GitHub issues](https://github.com/stampman3000-jpg/mpc-clip-bridge/issues).
+- All optional capabilities (`pos`, `meta`, `launch`, `focus`, `transport`) are mapped and disassembly-verified for both `gen1-3.11.0.12` and `gen2-3.11.0.12`, so `HELLO` advertises the full `caps=` list on `3.11.0.12`.
+- **Run `install.sh` again after every MPC OS update.** [docs/3.11-diagnosis.md](docs/3.11-diagnosis.md) explains why.
+- The bundled installer is refreshed to the current canonical Open MPC addin installer (it now checks free space before writing). [docs/INSTALL-DIFF.md](docs/INSTALL-DIFF.md)
+- No protocol changes, and `3.10.1.12` behaviour is unchanged. Host tests now cover the new profiles. Ships as a new release beside 1.4.0.
 
 ## 1.4.0 — 5 Dec 2026
 
@@ -238,7 +239,7 @@ cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_profiles test/test_profiles
 After both cross-builds, use the packager from an Open MPC checkout to create the two catalogue zips in `dist/`. Each zip includes `LICENSE` and an `mpc-plugin.json` with the architecture read from the built library. [Open MPC addin packaging](https://github.com/open-mpc/mpc-vst-plugins/blob/main/docs/ADDINS.md)
 
 ```sh
-version=1.4.0
+version=1.5.0
 OPEN_MPC=/path/to/mpc-vst-plugins ./packaging/package_release.sh "$version"
 python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
     "dist/MPC-Clip-Bridge-$version-mpc-aarch64.zip"

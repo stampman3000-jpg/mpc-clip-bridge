@@ -30,5 +30,13 @@
     "firmware": "3.10.1.12",
     "date": "2026-12-04",
     "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.4.0-mpc-armv7.zip sha256 f6deac832bdcd46b65ce398099a39bfc1a4575817e70458d785abf2365c6fe61. The bridge library is unchanged from 1.3.0; mpc-clip-ctl write-notes was tested by Stampman3000 with a build of the same source commit (8e9aca4): a converted four-track 24-bar MIDI file and an original 24-bar piece were written and read back with matching note counts. Not tested on aarch64/Gen2."
+  },
+  {
+    "id": "clip-bridge",
+    "version": "1.5.0",
+    "device": "MPC One",
+    "firmware": "3.11.0.12",
+    "date": "2026-12-15",
+    "notes": "Gen1 only. Firmware build 3.11.0.12, Build ID f1ebddcaf295b437d6dfedb5789e2c2f790c40d5. Asset MPC-Clip-Bridge-1.5.0-mpc-armv7.zip sha256 10b8314d234e7220353e85bf1e76f7c1962dd76b82189ba9d471960c13343c79 (mpc_clip_bridge.so md5 ceed9c224b21f0532c067295fd048c40). Tested by Stampman3000 with a build of the same source commit (300cc8f): hello with the full caps list, tracks, scenes, focus, play and stop, pos, launch, stop and stop-all, and TrackBoy all working. Not tested on aarch64/Gen2; gen2-3.11.0.12 is experimental."
   }
 ]
