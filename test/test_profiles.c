@@ -13,9 +13,19 @@ static const uint8_t GEN1_BUILD_ID[20] = {
     0xaa, 0x57, 0x2b, 0x25, 0x99, 0x81, 0x3c, 0xbf, 0x53, 0xd4
 };
 
+static const uint8_t GEN1_311_BUILD_ID[20] = {
+    0xf1, 0xeb, 0xdd, 0xca, 0xf2, 0x95, 0xb4, 0x37, 0xd6, 0xdf,
+    0xed, 0xb5, 0x78, 0x9e, 0x2c, 0x2f, 0x79, 0x0c, 0x40, 0xd5
+};
+
 static const uint8_t GEN2_BUILD_ID[20] = {
     0x8b, 0x28, 0x17, 0x9d, 0x89, 0x27, 0x7a, 0x5f, 0x73, 0xc3,
     0x0b, 0xe9, 0x07, 0x40, 0x76, 0x6e, 0x61, 0x66, 0xb8, 0x37
+};
+
+static const uint8_t GEN2_311_BUILD_ID[20] = {
+    0x85, 0x90, 0xa2, 0x35, 0x11, 0xe3, 0x1d, 0x5d, 0x0b, 0xa2,
+    0x68, 0xab, 0x0e, 0xd2, 0xa0, 0xcd, 0xdb, 0xf2, 0x7c, 0x44
 };
 
 static const uint8_t UNKNOWN_BUILD_ID[20] = {
@@ -24,10 +34,10 @@ static const uint8_t UNKNOWN_BUILD_ID[20] = {
 };
 
 static void test_profile_lookup(void) {
-    assert(cb_profile_count() >= 2);
+    assert(cb_profile_count() >= 4);
     assert(cb_profile_at(cb_profile_count()) == NULL);
 
-    /* Gen 1 exact match */
+    /* Gen 1 3.10.1.12 exact match */
     const CbProfile *g1 = cb_profile_find(CB_ARCH_ARM32, GEN1_BUILD_ID);
     assert(g1 != NULL);
     assert(strcmp(g1->name, "gen1-3.10.1.12") == 0);
@@ -37,8 +47,23 @@ static void test_profile_lookup(void) {
     assert(g1->hook_rva[HOOK_LANES_CTOR] == 0x01030d20u);
     assert(g1->hook_rva[HOOK_LANES_DTOR] == 0x01032f70u);
     assert(g1->hook_rva[HOOK_UI_DRAIN]   == 0x02d6d0c4u);
+    assert(g1->off_root_project == 0x26cu);
+    assert(g1->off_root_lanes   == 0x78cu);
 
-    /* Gen 2 exact match */
+    /* Gen 1 3.11.0.12 exact match */
+    const CbProfile *g1_311 = cb_profile_find(CB_ARCH_ARM32, GEN1_311_BUILD_ID);
+    assert(g1_311 != NULL);
+    assert(strcmp(g1_311->name, "gen1-3.11.0.12") == 0);
+    assert(strcmp(g1_311->fw_version, "3.11.0.12") == 0);
+    assert(g1_311->arch == CB_ARCH_ARM32);
+    assert(g1_311->hook_len == 8u);
+    assert(g1_311->hook_rva[HOOK_LANES_CTOR] == 0x01049150u);
+    assert(g1_311->hook_rva[HOOK_LANES_DTOR] == 0x0104b3a0u);
+    assert(g1_311->hook_rva[HOOK_UI_DRAIN]   == 0x02e1209cu);
+    assert(g1_311->off_root_project == 0x270u);
+    assert(g1_311->off_root_lanes   == 0x798u);
+
+    /* Gen 2 3.10.1.12 exact match */
     const CbProfile *g2 = cb_profile_find(CB_ARCH_AARCH64, GEN2_BUILD_ID);
     assert(g2 != NULL);
     assert(strcmp(g2->name, "gen2-3.10.1.12") == 0);
@@ -48,10 +73,27 @@ static void test_profile_lookup(void) {
     assert(g2->hook_rva[HOOK_LANES_CTOR] == 0x01664488u);
     assert(g2->hook_rva[HOOK_LANES_DTOR] == 0x01666ed0u);
     assert(g2->hook_rva[HOOK_UI_DRAIN]   == 0x030b2360u);
+    assert(g2->off_root_project == 0x4b8u);
+    assert(g2->off_root_lanes   == 0xde8u);
+
+    /* Gen 2 3.11.0.12 exact match */
+    const CbProfile *g2_311 = cb_profile_find(CB_ARCH_AARCH64, GEN2_311_BUILD_ID);
+    assert(g2_311 != NULL);
+    assert(strcmp(g2_311->name, "gen2-3.11.0.12") == 0);
+    assert(strcmp(g2_311->fw_version, "3.11.0.12") == 0);
+    assert(g2_311->arch == CB_ARCH_AARCH64);
+    assert(g2_311->hook_len == 16u);
+    assert(g2_311->hook_rva[HOOK_LANES_CTOR] == 0x01679908u);
+    assert(g2_311->hook_rva[HOOK_LANES_DTOR] == 0x0167c350u);
+    assert(g2_311->hook_rva[HOOK_UI_DRAIN]   == 0x0314c260u);
+    assert(g2_311->off_root_project == 0x4c0u);
+    assert(g2_311->off_root_lanes   == 0xe00u);
 
     /* Architecture mismatch must fail even with a known Build ID */
     assert(cb_profile_find(CB_ARCH_AARCH64, GEN1_BUILD_ID) == NULL);
+    assert(cb_profile_find(CB_ARCH_AARCH64, GEN1_311_BUILD_ID) == NULL);
     assert(cb_profile_find(CB_ARCH_ARM32, GEN2_BUILD_ID) == NULL);
+    assert(cb_profile_find(CB_ARCH_ARM32, GEN2_311_BUILD_ID) == NULL);
 
     /* Unknown Build ID (e.g. unported 3.10.1.49) must fail */
     assert(cb_profile_find(CB_ARCH_ARM32, UNKNOWN_BUILD_ID) == NULL);
@@ -131,15 +173,25 @@ static void test_all_profiles_sanity(void) {
         assert(p->rva_clip_lookup != 0 && p->rva_step_command_factory != 0);
         assert(p->off_queues_ui_subobj == (p->arch == CB_ARCH_ARM32 ? 4u : 8u));
         assert(p->off_rb_node_payload == (p->arch == CB_ARCH_ARM32 ? 0x10u : 0x20u));
-        assert(cb_profile_has_pos(p) == 1);
-        assert(cb_profile_has_meta(p) == 1);
-        assert(cb_profile_has_launch(p) == 1);
-        assert(cb_profile_has_focus(p) == 1);
-        assert(cb_profile_has_transport(p) == 1);
-        assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
-        assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
-        assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));
-        assert(p->off_scene_color == (p->arch == CB_ARCH_ARM32 ? 0x024u : 0x044u));
+        if (strcmp(p->fw_version, "3.11.0.12") == 0) {
+            /* 3.11.0.12 profiles carry core clip read/write coordinates only; the optional
+             * playhead, metadata, launch, focus and transport coordinates are not mapped yet. */
+            assert(cb_profile_has_pos(p) == 0);
+            assert(cb_profile_has_meta(p) == 0);
+            assert(cb_profile_has_launch(p) == 0);
+            assert(cb_profile_has_focus(p) == 0);
+            assert(cb_profile_has_transport(p) == 0);
+        } else {
+            assert(cb_profile_has_pos(p) == 1);
+            assert(cb_profile_has_meta(p) == 1);
+            assert(cb_profile_has_launch(p) == 1);
+            assert(cb_profile_has_focus(p) == 1);
+            assert(cb_profile_has_transport(p) == 1);
+            assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
+            assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
+            assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));
+            assert(p->off_scene_color == (p->arch == CB_ARCH_ARM32 ? 0x024u : 0x044u));
+        }
 
         test_prologue_verification_for_profile(p);
     }

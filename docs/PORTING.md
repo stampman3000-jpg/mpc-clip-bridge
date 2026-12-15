@@ -138,3 +138,17 @@ Once the vtables and constructors are located:
    ./build_aarch64.sh
    ```
 4. Confirm 0 exported dynamic symbols (`nm -D --defined-only`) and max `GLIBC_*` version compatibility before testing on hardware.
+
+---
+
+## 7. MPC OS `3.11.0.12` Notes
+
+- **Base OS & glibc:** Gen 1 `3.11.0.12` moved to Yocto `5.0.18 (scarthgap)` (`systemd 255`, `glibc 2.39`). Keeping the `armhf` Docker build target at `glibc <= 2.31` lets a single `mpc_clip_bridge.so` binary run on both `3.10.1.12` and `3.11.0.12`.
+- **`Root` layout change:** Between `3.10.1.12` and `3.11.0.12`, `Root` grew by 1 pointer before `Project*` and 2 more pointers before the primary `MpcClipLanes*`:
+  - Gen 1 (`armhf`): `off_root_project` `0x26c` -> `0x270` (`+0x04`), `off_root_lanes` `0x78c` -> `0x798` (`+0x0c`).
+  - Gen 2 (`aarch64`): `off_root_project` `0x4b8` -> `0x4c0` (`+0x08`), `off_root_lanes` `0xde8` -> `0xe00` (`+0x18`).
+  All other struct offsets used for clip read/write (`MpcClipLanes`, `CommandFactory`, `ThreadQueues`, `Project`, `Clip`, `EventOwner`, `Track`, `PluginProgram`, `Sequence`, `PerThreadQueues` and `NativeEvent`) were unchanged on both architectures. Always re-verify `Root` offsets from the callers of `MpcClipLanes::MpcClipLanes` on every new firmware.
+- **Gen 2 `HOOK_LANES_DTOR` prologue:** Because `HOOK_LANES_DTOR` sits at `MpcClipLanes::~MpcClipLanes + 0x10`, its second instruction is `add x9, x1, #<low12(rva_lanes_vptr)>` (`#0x298` on `3.10.1.12`, `#0xbc8` on `3.11.0.12`), so `hook_expected[HOOK_LANES_DTOR]` changes with the vtable page offset.
+- **Optional features are not mapped yet:** The `3.11.0.12` profiles carry the core clip read/write coordinates only. The optional playhead (`pos`), track and scene metadata (`meta`), clip launch, UI focus and play/stop coordinates are left at 0, so `HELLO` does not advertise those caps on `3.11.0.12` and the matching commands answer with their `ERR ..._unavailable` errors. Mapping them follows the same steps as in Sections 2-6.
+- **Systemd drop-in after OS updates:** Updating MPC OS reflashes the root filesystem, which drops anything the previous install placed there. Re-run `install.sh` after every firmware update. See [3.11-diagnosis.md](3.11-diagnosis.md).
+- **Status:** Gen 1 `3.11.0.12` is tested on a Gen 1 MPC One (see the README). Gen 2 `3.11.0.12` is mapped and verified offline against the extracted `aarch64` `/usr/bin/MPC` (GNU Build ID `8590a23511e31d5d0ba268ab0ed2a0cddbf27c44`), **untested on hardware**.
