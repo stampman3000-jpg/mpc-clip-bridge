@@ -166,9 +166,8 @@ static const CbProfile CB_PROFILES[] = {
      * Gen 1 MPC OS 3.11.0.12 (/usr/bin/MPC, ELF32 ARM hard-float PIE)
      * Yocto scarthgap (glibc 2.39); armhf binary built <= glibc 2.31 works
      * on both 3.10.1.12 and 3.11.0.12.
-     * Core clip read/write coordinates only: the optional playhead (pos), track and
-     * scene metadata, clip launch, UI focus and play/stop coordinates are left 0 (HELLO
-     * does not advertise those caps on this build) until they are mapped for 3.11.0.12.
+     * Core clip read/write verified on Gen 1 MPC One; optional pos, meta,
+     * launch, focus and transport coordinates mapped & verified offline.
      * ---------------------------------------------------------------------- */
     {
         .name       = "gen1-3.11.0.12",
@@ -268,7 +267,55 @@ static const CbProfile CB_PROFILES[] = {
         .rva_step_modified_release  = 0x020ce094u,
         .rva_step_command_factory   = 0x01b12884u,
         .rva_string_default         = 0x0096bb80u,
-        .rva_string_destroy         = 0x00957d28u
+        .rva_string_destroy         = 0x00957d28u,
+
+        .rva_sequencer_vptr         = 0x06fba990u,
+        .rva_clip_players_vptr      = 0x06f3ccb0u,
+        .off_lanes_sequencer        = 0x1a8u,
+        .off_seq_playback           = 0x3ecu,
+        .off_seq_clip_players       = 0x3f4u,
+        .off_seq_transport          = 0x3fcu,
+        .off_seq_clock              = 0x400u,
+        .off_seq_timesig            = 0x2e8u,
+        .off_seq_song               = 0x404u,
+        .off_seq_master_tempo       = 0x1e8u,
+        .off_seq_cur_sequence       = 0x22cu,
+        .off_transport_state        = 0x258u,
+        .off_song_active            = 0x10cu,
+        .off_song_bpm               = 0x0e0u,
+        .off_master_en              = 0x02cu,
+        .off_master_bpm             = 0x058u,
+        .off_sequence_bpm           = 0x08cu,
+        .off_clock_tick             = 0x0a8u,
+        .off_timesig_num            = 0x078u,
+        .off_timesig_tpb            = 0x07cu,
+        .off_playback_transport     = 0x078u,
+        .off_transport_playing      = 0x114u,
+        .rva_seq_get_now_tick       = 0x02059df4u,
+        .rva_cp_get_clip_tick       = 0x0203b064u,
+        .rva_cp_is_clip_playing     = 0x0203ae40u,
+
+        .off_track_color            = 0x618u,
+        .off_clip_pool_scenes       = 0x060u,
+        .scene_stride               = 136u,
+        .off_scene_name             = 0x010u,
+        .off_scene_color            = 0x024u,
+
+        .rva_lanes_launch_clip      = 0x0103f3bcu,
+        .rva_lanes_launch_row       = 0x0103e1a8u,
+        .rva_lanes_stop_track       = 0x0103e5c0u,
+        .rva_lanes_stop_all         = 0x0103e7f4u,
+
+        .off_root_engine_mode       = 0x118u,
+        .rva_engine_mode_vptr       = 0x06f3597cu,
+        .off_engine_mode_current    = 0x040u,
+        .rva_modal_mgr_ptr          = 0x071ce348u,
+        .rva_modal_mgr_vptr         = 0x06f283b4u,
+        .off_modal_mgr_count        = 0x014u,
+
+        .rva_seq_play               = 0x0206bcccu,
+        .rva_seq_stop               = 0x020699a8u,
+        .rva_playback_stop          = 0x02083cb8u
     },
 
     /* ----------------------------------------------------------------------
@@ -430,9 +477,8 @@ static const CbProfile CB_PROFILES[] = {
     /* ----------------------------------------------------------------------
      * Gen 2 MPC OS 3.11.0.12 (/usr/bin/MPC, ELF64 AArch64 PIE)
      * Shared by MPC One G2, XL, Live III, Key 37 G2 (untested on hardware).
-     * Core clip read/write coordinates only: the optional playhead (pos), track and
-     * scene metadata, clip launch, UI focus and play/stop coordinates are left 0 (HELLO
-     * does not advertise those caps on this build) until they are mapped for 3.11.0.12.
+     * Core and optional (pos, meta, launch, focus, transport) coordinates
+     * mapped and verified offline against the extracted aarch64 binary.
      * ---------------------------------------------------------------------- */
     {
         .name       = "gen2-3.11.0.12",
@@ -535,7 +581,55 @@ static const CbProfile CB_PROFILES[] = {
         .rva_step_modified_release  = 0x02539c48u,
         .rva_step_command_factory   = 0x02012decu,
         .rva_string_default         = 0x0106c56cu,
-        .rva_string_destroy         = 0x0105a300u
+        .rva_string_destroy         = 0x0105a300u,
+
+        .rva_sequencer_vptr         = 0x07dba540u,
+        .rva_clip_players_vptr      = 0x07cc4c68u,
+        .off_lanes_sequencer        = 0x348u,
+        .off_seq_playback           = 0x778u,
+        .off_seq_clip_players       = 0x788u,
+        .off_seq_transport          = 0x798u,
+        .off_seq_clock              = 0x7a0u,
+        .off_seq_timesig            = 0x5c0u,
+        .off_seq_song               = 0x7a8u,
+        .off_seq_master_tempo       = 0x3d0u,
+        .off_seq_cur_sequence       = 0x450u,
+        .off_transport_state        = 0x430u,
+        .off_song_active            = 0x208u,
+        .off_song_bpm               = 0x1b0u,
+        .off_master_en              = 0x058u,
+        .off_master_bpm             = 0x0b0u,
+        .off_sequence_bpm           = 0x118u,
+        .off_clock_tick             = 0x130u,
+        .off_timesig_num            = 0x0e0u,
+        .off_timesig_tpb            = 0x0e4u,
+        .off_playback_transport     = 0x0f0u,
+        .off_transport_playing      = 0x1f0u,
+        .rva_seq_get_now_tick       = 0x024d1240u,
+        .rva_cp_get_clip_tick       = 0x024b64a0u,
+        .rva_cp_is_clip_playing     = 0x024b62b0u,
+
+        .off_track_color            = 0xba8u,
+        .off_clip_pool_scenes       = 0x0c0u,
+        .scene_stride               = 224u,
+        .off_scene_name             = 0x020u,
+        .off_scene_color            = 0x044u,
+
+        .rva_lanes_launch_clip      = 0x01670a68u,
+        .rva_lanes_launch_row       = 0x0166f9e0u,
+        .rva_lanes_stop_track       = 0x0166fd48u,
+        .rva_lanes_stop_all         = 0x0166ff80u,
+
+        .off_root_engine_mode       = 0x210u,
+        .rva_engine_mode_vptr       = 0x07cb64f8u,
+        .off_engine_mode_current    = 0x080u,
+        .rva_modal_mgr_ptr          = 0x08148c90u,
+        .rva_modal_mgr_vptr         = 0x07c965c0u,
+        .off_modal_mgr_count        = 0x024u,
+
+        .rva_seq_play               = 0x024e1884u,
+        .rva_seq_stop               = 0x024df980u,
+        .rva_playback_stop          = 0x024f7020u
     }
 };
 

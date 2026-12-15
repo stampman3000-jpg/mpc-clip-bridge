@@ -70,7 +70,7 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - **Gen 1 (MPC One and friends) is tested.** On a Gen 1 MPC One running MPC OS `3.11.0.12`, `hello`, `tracks` and `list` work and TrackBoy runs on top of it.
 - **Gen 2 is built but untested on hardware.** The `gen2-3.11.0.12` profile was mapped offline and has never run on a real Gen 2 device. If you have a Gen 2 MPC (One G2, XL, Live III, Key 37 G2) on `3.11.0.12`, please try it, especially **editing and deleting notes**, and report what happens in [GitHub issues](https://github.com/stampman3000-jpg/mpc-clip-bridge/issues). The build, the output of `mpc-clip-ctl hello` and what you wrote or deleted are all useful.
 - **Rerun `install.sh` after every MPC OS update.** An update reflashes the system partition and the addin stops loading until you install it again. [Why](docs/3.11-diagnosis.md)
-- **Core features only for now.** The `3.11.0.12` profiles cover clip read and write, track list and loop length. The playhead, track and scene metadata, clip launch, UI focus and play/stop coordinates have not been mapped for `3.11.0.12` yet, so `HELLO` does not advertise those caps there.
+- **Full capability set mapped for `3.11.0.12`.** Both `gen1-3.11.0.12` and `gen2-3.11.0.12` now include the playhead (`pos`), track and scene metadata (`meta`), clip launch (`launch`), UI focus (`focus`), and play/stop (`transport`) coordinates, so `HELLO` advertises the full capability set on `3.11.0.12` as well as `3.10.1.12`. (On Gen 1, core clip read/write was tested on an MPC One and the newly mapped optional capabilities are ready for live verification; Gen 2 remains untested on hardware.)
 - **Not in a release yet.** The published 1.4.0 archives only know `3.10.1.12`. The `3.11.0.12` profiles are on `main`, so build from source for now (see [Build & test](#build--test)).
 
 ## Install
@@ -119,7 +119,7 @@ ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl rest
 - New `gen1-3.11.0.12` and `gen2-3.11.0.12` profiles in `src/profiles.c` (Gen 1 Build ID `f1ebddca...`, Gen 2 Build ID `8590a235...`). Only `Root` moved between `3.10.1.12` and `3.11.0.12`; the clip, track and event layouts are unchanged. Details in [docs/PORTING.md](docs/PORTING.md#7-mpc-os-311012-notes).
 - Gen 1 on `3.11.0.12` is tested on an MPC One: `hello`, `tracks`, `list` and TrackBoy all work.
 - Gen 2 on `3.11.0.12` is built but **untested on hardware**. Gen 2 owners are invited to try it, especially editing and deleting notes, and to report results in GitHub issues.
-- Only the core clip read/write coordinates are mapped for `3.11.0.12`, so `pos`, `meta`, `launch`, `focus` and `transport` are not advertised in `HELLO` on that firmware yet.
+- All optional capabilities (`pos`, `meta`, `launch`, `focus`, `transport`) are now mapped and disassembly-verified for both `gen1-3.11.0.12` and `gen2-3.11.0.12`, so `HELLO` advertises the full `caps=` list on `3.11.0.12`. Gen 1 core features are hardware-verified on MPC One (optional caps pending live check); Gen 2 remains **untested on hardware**.
 - **Run `install.sh` again after every MPC OS update.** New [docs/3.11-diagnosis.md](docs/3.11-diagnosis.md) explains why.
 - Host tests now cover the new profiles. No bridge protocol changes and no new release or archives yet; the published 1.4.0 archives still only support `3.10.1.12`.
 
@@ -204,7 +204,7 @@ mpc-clip-ctl write-notes 2 pattern.json        # only track 2 from the file
 
 ## Protocol
 
-The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped `3.10.1.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on all four `3.10.1.12` and `3.11.0.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 - `TRACKS` reports each track's `col`, `type`, `name`, `plugin`, and (with `meta`) `color=<rrggbb>`. `SCENES` reports each scene row's `row`, `name`, and `color=<rrggbb>`.
 - `LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.

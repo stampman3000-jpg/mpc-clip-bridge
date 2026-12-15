@@ -173,25 +173,27 @@ static void test_all_profiles_sanity(void) {
         assert(p->rva_clip_lookup != 0 && p->rva_step_command_factory != 0);
         assert(p->off_queues_ui_subobj == (p->arch == CB_ARCH_ARM32 ? 4u : 8u));
         assert(p->off_rb_node_payload == (p->arch == CB_ARCH_ARM32 ? 0x10u : 0x20u));
-        if (strcmp(p->fw_version, "3.11.0.12") == 0) {
-            /* 3.11.0.12 profiles carry core clip read/write coordinates only; the optional
-             * playhead, metadata, launch, focus and transport coordinates are not mapped yet. */
-            assert(cb_profile_has_pos(p) == 0);
-            assert(cb_profile_has_meta(p) == 0);
-            assert(cb_profile_has_launch(p) == 0);
-            assert(cb_profile_has_focus(p) == 0);
-            assert(cb_profile_has_transport(p) == 0);
-        } else {
-            assert(cb_profile_has_pos(p) == 1);
-            assert(cb_profile_has_meta(p) == 1);
-            assert(cb_profile_has_launch(p) == 1);
-            assert(cb_profile_has_focus(p) == 1);
-            assert(cb_profile_has_transport(p) == 1);
-            assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
-            assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
-            assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));
-            assert(p->off_scene_color == (p->arch == CB_ARCH_ARM32 ? 0x024u : 0x044u));
-        }
+        assert(cb_profile_has_pos(p) == 1);
+        assert(cb_profile_has_meta(p) == 1);
+        assert(cb_profile_has_launch(p) == 1);
+        assert(cb_profile_has_focus(p) == 1);
+        assert(cb_profile_has_transport(p) == 1);
+        assert(p->off_lanes_sequencer == (p->arch == CB_ARCH_ARM32 ? 0x1a8u : 0x348u));
+        assert(p->off_seq_clip_players == (p->arch == CB_ARCH_ARM32 ? 0x3f4u : 0x788u));
+        assert(p->off_seq_transport == (p->arch == CB_ARCH_ARM32 ? 0x3fcu : 0x798u));
+        assert(p->off_seq_clock == (p->arch == CB_ARCH_ARM32 ? 0x400u : 0x7a0u));
+        assert(p->off_seq_timesig == (p->arch == CB_ARCH_ARM32 ? 0x2e8u : 0x5c0u));
+        assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));
+        assert(p->off_scene_color == (p->arch == CB_ARCH_ARM32 ? 0x024u : 0x044u));
+        assert(p->scene_stride == (p->arch == CB_ARCH_ARM32 ? 136u : 224u));
+        assert(p->off_root_engine_mode == (p->arch == CB_ARCH_ARM32 ? 0x118u : 0x210u));
+        assert(p->off_engine_mode_current == (p->arch == CB_ARCH_ARM32 ? 0x040u : 0x080u));
+        assert(p->off_modal_mgr_count == (p->arch == CB_ARCH_ARM32 ? 0x014u : 0x024u));
+        assert((p->rva_seq_get_now_tick & 3u) == 0 && (p->rva_cp_get_clip_tick & 3u) == 0);
+        assert((p->rva_cp_is_clip_playing & 3u) == 0);
+        assert((p->rva_lanes_launch_clip & 3u) == 0 && (p->rva_lanes_launch_row & 3u) == 0);
+        assert((p->rva_lanes_stop_track & 3u) == 0 && (p->rva_lanes_stop_all & 3u) == 0);
+        assert((p->rva_seq_play & 3u) == 0 && (p->rva_seq_stop & 3u) == 0 && (p->rva_playback_stop & 3u) == 0);
 
         test_prologue_verification_for_profile(p);
     }
